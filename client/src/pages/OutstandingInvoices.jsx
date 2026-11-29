@@ -29,14 +29,12 @@ const statusStyles = {
   overdue: "bg-red-900/50 text-red-400 border border-red-800",
   partially_paid: "bg-amber-900/50 text-amber-400 border border-amber-800",
   sent: "bg-blue-900/50 text-blue-400 border border-blue-800",
-  draft: "bg-slate-800 text-slate-400 border border-slate-700",
 };
 
 const statusLabels = {
   overdue: "Overdue",
   partially_paid: "Partial",
   sent: "Sent",
-  draft: "Draft",
 };
 
 const StatusBadge = ({ status }) => (
@@ -190,10 +188,10 @@ const OutstandingInvoices = () => {
     )
     : customerSummary;
 
-  // Group invoices by customer ID for expanding
+  // Group all filtered invoices by customer ID for expanding in Customer View
   const invoicesByCustomer = {};
-  for (const inv of invoices) {
-    const id = inv.customer?._id || "unknown";
+  for (const inv of data?.allInvoices || invoices) {
+    const id = inv.customer?._id?.toString() || "unknown";
     if (!invoicesByCustomer[id]) invoicesByCustomer[id] = [];
     invoicesByCustomer[id].push(inv);
   }
@@ -365,7 +363,6 @@ const OutstandingInvoices = () => {
             <option value="overdue">Overdue</option>
             <option value="partially_paid">Partially Paid</option>
             <option value="sent">Sent</option>
-            <option value="draft">Draft</option>
           </select>
         </div>
 
@@ -498,13 +495,19 @@ const OutstandingInvoices = () => {
                       {formatDate(inv.dueDate, settings) || "-"}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-white">
-                      {formatCurrency(inv.total, settings)}
+                      {formatCurrency(inv.baseTotal ?? inv.total, settings)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-green-400">
-                      {formatCurrency(inv.amountPaid, settings)}
+                      {formatCurrency(
+                        inv.baseAmountPaid ?? inv.amountPaid,
+                        settings,
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right font-bold text-red-400">
-                      {formatCurrency(inv.balanceDue, settings)}
+                      {formatCurrency(
+                        inv.baseBalanceDue ?? inv.balanceDue,
+                        settings,
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <StatusBadge status={inv.status} />
@@ -531,19 +534,13 @@ const OutstandingInvoices = () => {
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">Total Invoiced:</span>
                 <span className="font-semibold text-white">
-                  {formatCurrency(
-                    invoices.reduce((s, i) => s + i.total, 0),
-                    settings,
-                  )}
+                  {formatCurrency(summary.totalInvoiced || 0, settings)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">Total Collected:</span>
                 <span className="font-semibold text-green-400">
-                  {formatCurrency(
-                    invoices.reduce((s, i) => s + i.amountPaid, 0),
-                    settings,
-                  )}
+                  {formatCurrency(summary.totalCollected || 0, settings)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -551,7 +548,7 @@ const OutstandingInvoices = () => {
                   Total Outstanding:
                 </span>
                 <span className="font-bold text-red-400 text-base">
-                  {formatCurrency(summary.totalOutstanding, settings)}
+                  {formatCurrency(summary.totalOutstanding || 0, settings)}
                 </span>
               </div>
             </div>
@@ -706,13 +703,22 @@ const OutstandingInvoices = () => {
                                   {formatDate(inv.dueDate, settings) || "-"}
                                 </td>
                                 <td className="py-2 text-right text-slate-200">
-                                  {formatCurrency(inv.total, settings)}
+                                  {formatCurrency(
+                                    inv.baseTotal ?? inv.total,
+                                    settings,
+                                  )}
                                 </td>
                                 <td className="py-2 text-right text-green-400">
-                                  {formatCurrency(inv.amountPaid, settings)}
+                                  {formatCurrency(
+                                    inv.baseAmountPaid ?? inv.amountPaid,
+                                    settings,
+                                  )}
                                 </td>
                                 <td className="py-2 text-right font-bold text-red-400">
-                                  {formatCurrency(inv.balanceDue, settings)}
+                                  {formatCurrency(
+                                    inv.baseBalanceDue ?? inv.balanceDue,
+                                    settings,
+                                  )}
                                 </td>
                                 <td className="py-2">
                                   <StatusBadge status={inv.status} />
