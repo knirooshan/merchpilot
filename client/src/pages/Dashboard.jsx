@@ -15,6 +15,7 @@ import StatsCard from "../components/StatsCard";
 import SalesChart from "../components/SalesChart";
 import { formatCurrency } from "../utils/currency";
 import { formatDate, formatTime } from "../utils/date";
+import { canViewReports } from "../utils/permissions";
 
 const PERIOD_OPTIONS = [
   { label: "7 Days", value: "7d" },
@@ -272,12 +273,18 @@ const Dashboard = () => {
                   </span>
                 )}
               </span>
-              <Link
-                to="/outstanding-invoices"
-                className="font-semibold text-red-500 hover:underline"
-              >
-                {formatCurrency(stats?.totalOutstanding || 0, settings)}
-              </Link>
+              {canViewReports(user) ? (
+                <Link
+                  to="/outstanding-invoices"
+                  className="font-semibold text-red-500 hover:underline"
+                >
+                  {formatCurrency(stats?.totalOutstanding || 0, settings)}
+                </Link>
+              ) : (
+                <span className="font-semibold text-red-500">
+                  {formatCurrency(stats?.totalOutstanding || 0, settings)}
+                </span>
+              )}
             </div>
           </div>
         </div>

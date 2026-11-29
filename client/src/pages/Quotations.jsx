@@ -14,8 +14,10 @@ import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
 import { useDebounce } from "../utils/useDebounce";
 import { invalidateOnQuotationMutation } from "../lib/queryInvalidation";
+import { canDelete } from "../utils/permissions";
 
 const Quotations = () => {
+  const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -338,14 +340,16 @@ const Quotations = () => {
                     >
                       <FileText className="h-5 w-5" />
                     </button>
-                    <button
-                      onClick={() => handleDelete(quotation._id)}
-                      disabled={deleteMutation.isPending}
-                      className="text-red-400 hover:text-red-300 disabled:opacity-50"
-                      title="Delete Quotation"
-                    >
-                      <Trash2 className="h-5 w-5" />
-                    </button>
+                    {canDelete(user) && (
+                      <button
+                        onClick={() => handleDelete(quotation._id)}
+                        disabled={deleteMutation.isPending}
+                        className="text-red-400 hover:text-red-300 disabled:opacity-50"
+                        title="Delete Quotation"
+                      >
+                        <Trash2 className="h-5 w-5" />
+                      </button>
+                    )}
                     <Link
                       to={`/quotations/${quotation._id}`}
                       className="text-blue-400 hover:text-blue-300"

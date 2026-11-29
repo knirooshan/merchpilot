@@ -1,12 +1,15 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
 import { Trash2, Check } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/apiClient";
 import { ENDPOINTS } from "../config/api";
 import { invalidateOnMediaMutation } from "../lib/queryInvalidation";
+import { canDelete } from "../utils/permissions";
 import toast from "react-hot-toast";
 
 const MediaGrid = ({ onSelect, selectable = false }) => {
+  const { user } = useSelector((state) => state.auth);
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState(null);
 
@@ -79,7 +82,7 @@ const MediaGrid = ({ onSelect, selectable = false }) => {
 
           {/* Overlay for actions */}
           <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-40 transition-all flex items-center justify-center opacity-0 group-hover:opacity-100">
-            {!selectable && (
+            {!selectable && canDelete(user) && (
               <button
                 onClick={(e) => handleDelete(e, item._id)}
                 className="p-2 bg-red-600 text-white rounded-full hover:bg-red-700 transition-colors"
