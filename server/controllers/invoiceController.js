@@ -294,8 +294,9 @@ const createInvoice = async (req, res) => {
         invoice: createdInvoice._id,
         customer: customer,
         amount: total,
-        method: paymentMethod || "cash",
-        paymentDate: invoiceDate || new Date(),
+        method: paymentMethod || "Cash",
+        source: "Invoice",
+        date: invoiceDate || new Date(),
         notes: "Payment recorded upon invoice creation",
       });
 
