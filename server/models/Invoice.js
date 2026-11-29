@@ -34,6 +34,7 @@ const invoiceSchema = new mongoose.Schema(
         description: String,
         sku: String,
         price: Number,
+        costPrice: { type: Number, default: 0 },
         quantity: Number,
         discount: { type: Number, default: 0 },
         discountType: {

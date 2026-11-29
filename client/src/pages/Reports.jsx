@@ -742,10 +742,18 @@ const Reports = () => {
                   settings,
                 )}
               </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Tax Collected (Liability):{" "}
-                {formatCurrency(stats?.taxCollected || 0, settings)}
-              </p>
+              {(stats?.cogs || 0) > 0 ? (
+                <p className="text-xs text-slate-500 mt-1">
+                  COGS: {formatCurrency(stats.cogs, settings)} • Gross Profit:{" "}
+                  {formatCurrency(stats?.grossProfit || 0, settings)} (
+                  {(stats?.grossMargin || 0).toFixed(1)}%)
+                </p>
+              ) : (
+                <p className="text-xs text-slate-500 mt-1">
+                  Output VAT: {formatCurrency(stats?.taxCollected || 0, settings)}{" "}
+                  • Input VAT: {formatCurrency(stats?.inputTax || 0, settings)}
+                </p>
+              )}
             </div>
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">
@@ -754,12 +762,14 @@ const Reports = () => {
               <p className="text-3xl font-bold text-red-400 mt-1">
                 {formatCurrency(stats?.totalExpenses || 0, settings)}
               </p>
-              {(stats?.badDebt || 0) > 0 && (
-                <p className="text-xs text-slate-500 mt-1">
-                  + Bad Debt Write-offs:{" "}
-                  {formatCurrency(stats.badDebt, settings)}
-                </p>
-              )}
+              <p className="text-xs text-slate-500 mt-1">
+                {(stats?.inputTax || 0) > 0
+                  ? `Excl. Input VAT (${formatCurrency(stats.inputTax, settings)})`
+                  : "Excl. recoverable Input VAT"}
+                {(stats?.badDebt || 0) > 0
+                  ? ` • + Bad Debt: ${formatCurrency(stats.badDebt, settings)}`
+                  : ""}
+              </p>
             </div>
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">

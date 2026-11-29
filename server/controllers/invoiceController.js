@@ -159,9 +159,8 @@ const getInvoiceById = async (req, res) => {
 // @access  Private
 const createInvoice = async (req, res) => {
   try {
-    const { Invoice, Customer, Payment, Settings, Counter } = getTenantModels(
-      req.dbConnection,
-    );
+    const { Invoice, Customer, Payment, Settings, Counter, Product } =
+      getTenantModels(req.dbConnection);
 
     let {
       customer,
@@ -258,11 +257,33 @@ const createInvoice = async (req, res) => {
       settings?.address?.city ||
       "";
 
+    // Snapshot product costPrice (in base currency) on line items for COGS reporting
+    let resolvedItems = Array.isArray(items) ? items : [];
+    const productIds = resolvedItems
+      .map((it) => it.product)
+      .filter(Boolean);
+    if (productIds.length > 0) {
+      const products = await Product.find({ _id: { $in: productIds } })
+        .select("_id costPrice")
+        .lean();
+      const costMap = {};
+      for (const prod of products) {
+        costMap[prod._id.toString()] = Number(prod.costPrice) || 0;
+      }
+      resolvedItems = resolvedItems.map((it) => ({
+        ...it,
+        costPrice:
+          it.costPrice !== undefined && it.costPrice !== null
+            ? Number(it.costPrice) || 0
+            : costMap[it.product?.toString()] || 0,
+      }));
+    }
+
     const invoice = new Invoice({
       invoiceNumber,
       customer,
       customerInfo,
-      items,
+      items: resolvedItems,
       subtotal,
       tax,
       discount,

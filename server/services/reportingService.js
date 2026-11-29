@@ -236,6 +236,23 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
           tax: { $ifNull: ["$tax", 0] },
           amountPaid: { $ifNull: ["$amountPaid", 0] },
           status: 1,
+          cogsAmount: {
+            $reduce: {
+              input: { $ifNull: ["$items", []] },
+              initialValue: 0,
+              in: {
+                $add: [
+                  "$$value",
+                  {
+                    $multiply: [
+                      { $ifNull: ["$$this.costPrice", 0] },
+                      { $ifNull: ["$$this.quantity", 0] },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
         },
       },
       {
@@ -243,6 +260,7 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
           grossAmount: { $multiply: ["$total", "$mult"] },
           taxAmount: { $multiply: ["$tax", "$mult"] },
           netAmount: { $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult"] },
+          cogsAmount: 1,
           badDebtAmount: {
             $cond: {
               if: { $eq: ["$status", "written-off"] },
@@ -263,6 +281,7 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
           grossSales: { $sum: "$grossAmount" },
           taxCollected: { $sum: "$taxAmount" },
           netSales: { $sum: "$netAmount" },
+          cogs: { $sum: "$cogsAmount" },
           badDebt: { $sum: "$badDebtAmount" },
           orderCount: { $sum: 1 },
         },
@@ -323,12 +342,15 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
   const grossSales = inv.grossSales || 0;
   const taxCollected = inv.taxCollected || 0;
   const netSales = inv.netSales || 0;
+  const cogs = inv.cogs || 0;
   const badDebt = inv.badDebt || 0;
   const orderCount = inv.orderCount || 0;
   const cashCollected = paymentStats[0]?.cashCollected || 0;
   const grossExpenses = expenseStats[0]?.grossExpenses || 0;
   const inputTax = expenseStats[0]?.inputTax || 0;
   const totalExpenses = grossExpenses - inputTax;
+  const grossProfit = netSales - cogs;
+  const grossMargin = netSales > 0 ? (grossProfit / netSales) * 100 : 0;
 
   return {
     grossSales,
@@ -337,13 +359,16 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
     taxCollected,
     inputTax,
     netTaxPayable: taxCollected - inputTax,
+    cogs,
+    grossProfit,
+    grossMargin,
     badDebt,
     orderCount,
     averageOrderValue: orderCount > 0 ? netSales / orderCount : 0,
     cashCollected,
     grossExpenses,
     totalExpenses,
-    netProfit: netSales - totalExpenses - badDebt,
+    netProfit: grossProfit - totalExpenses - badDebt,
     netCashFlow: cashCollected - grossExpenses,
   };
 }
@@ -383,6 +408,23 @@ async function getSalesTimeSeries({
           tax: { $ifNull: ["$tax", 0] },
           amountPaid: { $ifNull: ["$amountPaid", 0] },
           status: 1,
+          cogsAmount: {
+            $reduce: {
+              input: { $ifNull: ["$items", []] },
+              initialValue: 0,
+              in: {
+                $add: [
+                  "$$value",
+                  {
+                    $multiply: [
+                      { $ifNull: ["$$this.costPrice", 0] },
+                      { $ifNull: ["$$this.quantity", 0] },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
         },
       },
       {
@@ -393,6 +435,7 @@ async function getSalesTimeSeries({
           netSales: {
             $sum: { $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult"] },
           },
+          cogs: { $sum: "$cogsAmount" },
           badDebt: {
             $sum: {
               $cond: {
@@ -478,6 +521,7 @@ async function getSalesTimeSeries({
         netSales: 0,
         sales: 0,
         taxCollected: 0,
+        cogs: 0,
         badDebt: 0,
         orderCount: 0,
         cashCollected: 0,
@@ -496,6 +540,7 @@ async function getSalesTimeSeries({
     b.netSales = item.netSales || 0;
     b.sales = item.netSales || 0;
     b.taxCollected = item.taxCollected || 0;
+    b.cogs = item.cogs || 0;
     b.badDebt = item.badDebt || 0;
     b.orderCount = item.orderCount || 0;
   }
@@ -518,7 +563,8 @@ async function getSalesTimeSeries({
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((item) => ({
       ...item,
-      profit: item.netSales - item.expenses - item.badDebt,
+      grossProfit: item.netSales - item.cogs,
+      profit: item.netSales - item.cogs - item.expenses - item.badDebt,
       cashFlow: item.cashCollected - item.grossExpenses,
     }));
 }

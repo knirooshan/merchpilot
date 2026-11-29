@@ -2410,9 +2410,12 @@ const generateProfitLossReportPDF = (
 
       // Summary Cards
       const netRevenue = stats.netSales ?? stats.totalSales ?? 0;
+      const cogsVal = stats.cogs ?? 0;
+      const grossProfitVal = stats.grossProfit ?? netRevenue - cogsVal;
       const totalExp = stats.totalExpenses ?? 0;
       const badDebt = stats.badDebt ?? 0;
-      const netProfitVal = stats.netProfit ?? netRevenue - totalExp - badDebt;
+      const netProfitVal =
+        stats.netProfit ?? grossProfitVal - totalExp - badDebt;
       const cashCollectedVal = stats.cashCollected ?? 0;
       const netCashFlowVal = stats.netCashFlow ?? cashCollectedVal - totalExp;
 
@@ -2426,6 +2429,17 @@ const generateProfitLossReportPDF = (
         .fontSize(12)
         .font("Helvetica-Bold")
         .text(formatCurrency(netRevenue, settings), 60, 260);
+      if (cogsVal > 0) {
+        doc
+          .fillColor("#6B7280")
+          .fontSize(7)
+          .font("Helvetica")
+          .text(
+            `COGS: ${formatCurrency(cogsVal, settings)} • GP: ${formatCurrency(grossProfitVal, settings)}`,
+            60,
+            276,
+          );
+      }
 
       doc.rect(220, 230, 160, 60).fill("#F9FAFB");
       doc
@@ -2464,7 +2478,7 @@ const generateProfitLossReportPDF = (
         .fontSize(8)
         .font("Helvetica")
         .text(
-          `Cash Flow Reference  |  Cash Collected: ${formatCurrency(cashCollectedVal, settings)}   •   Net Cash Flow: ${formatCurrency(netCashFlowVal, settings)}   •   Tax Collected (Liability): ${formatCurrency(stats.taxCollected || 0, settings)}`,
+          `Cash Flow: Collected ${formatCurrency(cashCollectedVal, settings)} • Net ${formatCurrency(netCashFlowVal, settings)}   |   Net VAT: ${formatCurrency(stats.netTaxPayable ?? stats.taxCollected ?? 0, settings)}`,
           60,
           306,
           { width: 480 },
