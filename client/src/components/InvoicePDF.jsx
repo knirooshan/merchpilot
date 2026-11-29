@@ -732,13 +732,15 @@ const InvoicePDF = ({ invoice, settings }) => {
               </Text>
             </View>
 
-            {/* Tax line is always shown, even at 0% */}
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabelText}>{taxInfo.lineLabel}</Text>
-              <Text style={styles.totalValueText}>
-                {formatCurrency(invoice.tax || 0, effectiveSettings)}
-              </Text>
-            </View>
+            {/* Tax line (hidden when 0) */}
+            {(Number(invoice.tax) || 0) > 0 && (
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabelText}>{taxInfo.lineLabel}</Text>
+                <Text style={styles.totalValueText}>
+                  {formatCurrency(invoice.tax || 0, effectiveSettings)}
+                </Text>
+              </View>
+            )}
 
             {/* Discount */}
             {invoice.discount > 0 && (

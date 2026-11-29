@@ -692,10 +692,12 @@ const generateInvoicePDF = async (invoice, settings) => {
         formatCurrency(invoice.subtotal, settings),
       );
 
-      drawTotalRow(
-        taxInfo.lineLabel,
-        formatCurrency(invoice.tax || 0, settings),
-      );
+      if ((Number(invoice.tax) || 0) > 0) {
+        drawTotalRow(
+          taxInfo.lineLabel,
+          formatCurrency(invoice.tax || 0, settings),
+        );
+      }
       if (invoice.discount > 0) {
         drawTotalRow(
           "Discount",
@@ -1414,10 +1416,12 @@ const generateQuotationPDF = async (quotation, settings) => {
         formatCurrency(quotation.subtotal, effectiveSettings),
       );
 
-      drawTotalRow(
-        taxInfo.lineLabel,
-        formatCurrency(quotation.tax || 0, effectiveSettings),
-      );
+      if ((Number(quotation.tax) || 0) > 0) {
+        drawTotalRow(
+          taxInfo.lineLabel,
+          formatCurrency(quotation.tax || 0, effectiveSettings),
+        );
+      }
 
       if (quotation.discount > 0) {
         drawTotalRow(
