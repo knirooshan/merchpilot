@@ -8,14 +8,17 @@ const {
   deleteVendor,
   getVendorSummary,
 } = require("../controllers/vendorController");
-const { protect, admin } = require("../middleware/authMiddleware");
+const { protect, admin, authorize } = require("../middleware/authMiddleware");
 
-router.route("/").get(protect, getVendors).post(protect, admin, createVendor);
+router
+  .route("/")
+  .get(protect, getVendors)
+  .post(protect, authorize("admin", "manager"), createVendor);
 router.route("/:id/summary").get(protect, getVendorSummary);
 router
   .route("/:id")
   .get(protect, getVendorById)
-  .put(protect, admin, updateVendor)
+  .put(protect, authorize("admin", "manager"), updateVendor)
   .delete(protect, admin, deleteVendor);
 
 module.exports = router;

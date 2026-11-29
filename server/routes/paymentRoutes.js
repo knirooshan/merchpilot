@@ -6,9 +6,12 @@ const {
   updatePayment,
   deletePayment,
 } = require("../controllers/paymentController");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, admin } = require("../middleware/authMiddleware");
 
 router.route("/").post(protect, createPayment).get(protect, getPayments);
-router.route("/:id").put(protect, updatePayment).delete(protect, deletePayment);
+router
+  .route("/:id")
+  .put(protect, updatePayment)
+  .delete(protect, admin, deletePayment);
 
 module.exports = router;
