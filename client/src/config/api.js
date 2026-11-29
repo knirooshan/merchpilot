@@ -111,6 +111,7 @@ export const ENDPOINTS = {
 
   // Invoice specific
   INVOICE_WRITE_OFF: (id) => `${API_URL}/invoices/${id}/write-off`,
+  INVOICE_CREDIT_NOTE: (id) => `${API_URL}/invoices/${id}/credit-note`,
 
   // PDF
   PDF_INVOICE: (id) => `${API_URL}/pdf/invoice/${id}`,

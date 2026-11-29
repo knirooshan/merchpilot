@@ -232,6 +232,10 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
       {
         $project: {
           mult: invMultiplier,
+          sign: {
+            $cond: [{ $eq: ["$invoiceType", "credit_note"] }, -1, 1],
+          },
+          isCreditNote: { $eq: ["$invoiceType", "credit_note"] },
           total: { $ifNull: ["$total", 0] },
           tax: { $ifNull: ["$tax", 0] },
           amountPaid: { $ifNull: ["$amountPaid", 0] },
@@ -257,10 +261,20 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
       },
       {
         $project: {
-          grossAmount: { $multiply: ["$total", "$mult"] },
-          taxAmount: { $multiply: ["$tax", "$mult"] },
-          netAmount: { $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult"] },
-          cogsAmount: 1,
+          grossAmount: { $multiply: ["$total", "$mult", "$sign"] },
+          taxAmount: { $multiply: ["$tax", "$mult", "$sign"] },
+          netAmount: {
+            $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult", "$sign"],
+          },
+          cogsAmount: { $multiply: ["$cogsAmount", "$sign"] },
+          creditNoteAmount: {
+            $cond: [
+              "$isCreditNote",
+              { $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult"] },
+              0,
+            ],
+          },
+          orderUnit: { $cond: ["$isCreditNote", 0, 1] },
           badDebtAmount: {
             $cond: {
               if: { $eq: ["$status", "written-off"] },
@@ -282,8 +296,9 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
           taxCollected: { $sum: "$taxAmount" },
           netSales: { $sum: "$netAmount" },
           cogs: { $sum: "$cogsAmount" },
+          creditNotesTotal: { $sum: "$creditNoteAmount" },
           badDebt: { $sum: "$badDebtAmount" },
-          orderCount: { $sum: 1 },
+          orderCount: { $sum: "$orderUnit" },
         },
       },
     ]),
@@ -343,6 +358,7 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
   const taxCollected = inv.taxCollected || 0;
   const netSales = inv.netSales || 0;
   const cogs = inv.cogs || 0;
+  const creditNotesTotal = inv.creditNotesTotal || 0;
   const badDebt = inv.badDebt || 0;
   const orderCount = inv.orderCount || 0;
   const cashCollected = paymentStats[0]?.cashCollected || 0;
@@ -360,6 +376,7 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
     inputTax,
     netTaxPayable: taxCollected - inputTax,
     cogs,
+    creditNotesTotal,
     grossProfit,
     grossMargin,
     badDebt,
@@ -404,6 +421,10 @@ async function getSalesTimeSeries({
             $dateToString: { format: dateFormat, date: "$invoiceDate", timezone: tz },
           },
           mult: invMultiplier,
+          sign: {
+            $cond: [{ $eq: ["$invoiceType", "credit_note"] }, -1, 1],
+          },
+          isCreditNote: { $eq: ["$invoiceType", "credit_note"] },
           total: { $ifNull: ["$total", 0] },
           tax: { $ifNull: ["$tax", 0] },
           amountPaid: { $ifNull: ["$amountPaid", 0] },
@@ -430,12 +451,14 @@ async function getSalesTimeSeries({
       {
         $group: {
           _id: "$bucket",
-          grossSales: { $sum: { $multiply: ["$total", "$mult"] } },
-          taxCollected: { $sum: { $multiply: ["$tax", "$mult"] } },
+          grossSales: { $sum: { $multiply: ["$total", "$mult", "$sign"] } },
+          taxCollected: { $sum: { $multiply: ["$tax", "$mult", "$sign"] } },
           netSales: {
-            $sum: { $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult"] },
+            $sum: {
+              $multiply: [{ $subtract: ["$total", "$tax"] }, "$mult", "$sign"],
+            },
           },
-          cogs: { $sum: "$cogsAmount" },
+          cogs: { $sum: { $multiply: ["$cogsAmount", "$sign"] } },
           badDebt: {
             $sum: {
               $cond: {
@@ -450,7 +473,7 @@ async function getSalesTimeSeries({
               },
             },
           },
-          orderCount: { $sum: 1 },
+          orderCount: { $sum: { $cond: ["$isCreditNote", 0, 1] } },
         },
       },
       { $sort: { _id: 1 } },
@@ -584,20 +607,24 @@ async function getSalesInvoicesList({ dbConnection, start, end, baseCurrencyCode
 
   return invoices.map((inv) => {
     const mult = getExchangeMultiplier(inv, baseCode);
+    const sign = inv.invoiceType === "credit_note" ? -1 : 1;
     const total = Number(inv.total) || 0;
     const tax = Number(inv.tax) || 0;
     const amountPaid = Number(inv.amountPaid) || 0;
-    const netSales = total - tax;
-    const balanceDue = inv.isWrittenOff ? 0 : Math.max(0, total - amountPaid);
+    const netSales = (total - tax) * sign;
+    const balanceDue =
+      inv.isWrittenOff || inv.invoiceType === "credit_note"
+        ? 0
+        : Math.max(0, total - amountPaid);
 
     return {
       ...inv,
       netSales,
-      baseSubtotal: (Number(inv.subtotal) || 0) * mult,
-      baseTax: tax * mult,
+      baseSubtotal: (Number(inv.subtotal) || 0) * mult * sign,
+      baseTax: tax * mult * sign,
       baseNetSales: netSales * mult,
-      baseTotal: total * mult,
-      baseAmountPaid: amountPaid * mult,
+      baseTotal: total * mult * sign,
+      baseAmountPaid: amountPaid * mult * sign,
       baseBalanceDue: balanceDue * mult,
       exchangeMultiplier: mult,
     };
@@ -615,16 +642,25 @@ async function getProductBreakdown({ dbConnection, start, end, baseCurrencyCode 
 
   return Invoice.aggregate([
     { $match: match },
-    { $addFields: { mult: invMultiplier } },
+    {
+      $addFields: {
+        mult: invMultiplier,
+        sign: { $cond: [{ $eq: ["$invoiceType", "credit_note"] }, -1, 1] },
+      },
+    },
     { $unwind: "$items" },
     {
       $group: {
         _id: { $ifNull: ["$items.product", "$items.name"] },
         name: { $first: "$items.name" },
         sku: { $first: "$items.sku" },
-        quantity: { $sum: { $ifNull: ["$items.quantity", 0] } },
+        quantity: {
+          $sum: { $multiply: [{ $ifNull: ["$items.quantity", 0] }, "$sign"] },
+        },
         revenue: {
-          $sum: { $multiply: [{ $ifNull: ["$items.total", 0] }, "$mult"] },
+          $sum: {
+            $multiply: [{ $ifNull: ["$items.total", 0] }, "$mult", "$sign"],
+          },
         },
         avgPrice: {
           $avg: { $multiply: [{ $ifNull: ["$items.price", 0] }, "$mult"] },
@@ -695,7 +731,7 @@ async function getOutstandingReport({
   const baseCode = await getBaseCurrencyCode(dbConnection);
 
   const filter = {
-    invoiceType: { $ne: "proforma" },
+    invoiceType: { $nin: ["proforma", "credit_note"] },
     status:
       status && OUTSTANDING_STATUSES.includes(status)
         ? status

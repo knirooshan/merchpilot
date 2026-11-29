@@ -11,6 +11,7 @@ const {
 const {
   generateInvoiceNumber,
   generateTaxInvoiceNumber,
+  generateCreditNoteNumber,
 } = require("../utils/sequenceUtils");
 
 // @desc    Get all invoices (with optional server-side search, filters, and pagination)
@@ -459,6 +460,28 @@ const updateInvoice = async (req, res) => {
     if (invoice) {
       const { editReason, editedBy, ...updateData } = req.body;
 
+      // Guard finalized tax invoices against silent financial edits
+      const isFinalizedTaxInvoice =
+        invoice.invoiceType !== "proforma" &&
+        ["sent", "partially_paid", "paid", "overdue"].includes(invoice.status);
+      const financialFields = [
+        "items",
+        "subtotal",
+        "tax",
+        "total",
+        "discount",
+        "deliveryCharge",
+      ];
+      const modifiesFinancials = financialFields.some(
+        (field) => updateData[field] !== undefined,
+      );
+      if (isFinalizedTaxInvoice && modifiesFinancials && !editReason?.trim()) {
+        return res.status(400).json({
+          message:
+            "An audit reason is required to modify a finalized tax invoice. Consider issuing a Credit Note instead.",
+        });
+      }
+
       // Add to edit history if edit reason provided
       if (editReason) {
         invoice.editHistory.push({
@@ -534,6 +557,112 @@ const deleteInvoice = async (req, res) => {
   }
 };
 
+// @desc    Issue a Credit Note against a finalized invoice
+// @route   POST /api/invoices/:id/credit-note
+// @access  Private
+const createCreditNote = async (req, res) => {
+  try {
+    const { Invoice, Counter } = getTenantModels(req.dbConnection);
+    const original = await Invoice.findById(req.params.id);
+
+    if (!original) {
+      return res.status(404).json({ message: "Original invoice not found" });
+    }
+    if (
+      original.status === "draft" ||
+      original.status === "deleted" ||
+      original.status === "cancelled" ||
+      original.invoiceType === "proforma" ||
+      original.invoiceType === "credit_note"
+    ) {
+      return res.status(400).json({
+        message:
+          "Credit notes can only be issued against finalized tax invoices.",
+      });
+    }
+
+    const { items, subtotal, tax, discount, deliveryCharge, total, reason } =
+      req.body;
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const creditDate = new Date();
+    const creditNoteNumber = await generateCreditNoteNumber(
+      Counter,
+      Invoice,
+      creditDate,
+      timezone,
+    );
+
+    const cnSubtotal =
+      subtotal !== undefined ? Number(subtotal) : original.subtotal || 0;
+    const cnTax = tax !== undefined ? Number(tax) : original.tax || 0;
+    const cnDiscount =
+      discount !== undefined ? Number(discount) : original.discount || 0;
+    const cnDelivery =
+      deliveryCharge !== undefined
+        ? Number(deliveryCharge)
+        : original.deliveryCharge || 0;
+    const cnTotal =
+      total !== undefined ? Number(total) : original.total || 0;
+
+    if (cnTotal <= 0 || cnTotal > (original.total || 0)) {
+      return res.status(400).json({
+        message:
+          "Credit note total must be greater than 0 and cannot exceed the original invoice total.",
+      });
+    }
+
+    const creditNote = new Invoice({
+      invoiceNumber: creditNoteNumber,
+      invoiceType: "credit_note",
+      creditedInvoice: original._id,
+      creditReason: reason || `Credit note for ${original.invoiceNumber}`,
+      customer: original.customer,
+      customerInfo: original.customerInfo,
+      placeOfSupply: original.placeOfSupply,
+      items: Array.isArray(items) && items.length > 0 ? items : original.items,
+      subtotal: cnSubtotal,
+      tax: cnTax,
+      taxRate: original.taxRate || 0,
+      discount: cnDiscount,
+      deliveryCharge: cnDelivery,
+      total: cnTotal,
+      amountPaid: cnTotal,
+      balanceDue: 0,
+      status: "paid",
+      invoiceDate: creditDate,
+      currency: original.currency?.code ? original.currency : undefined,
+      exchangeRate: original.exchangeRate?.rate
+        ? original.exchangeRate
+        : undefined,
+      notes: reason || `Credit Note against ${original.invoiceNumber}`,
+    });
+
+    const savedCreditNote = await creditNote.save();
+
+    // Reduce outstanding balance on the original invoice cleanly
+    const currentPaid = original.amountPaid || 0;
+    if (cnTotal >= (original.total || 0) && currentPaid === 0) {
+      original.status = "refunded";
+      original.balanceDue = 0;
+    } else {
+      original.amountPaid = Math.min(original.total, currentPaid + cnTotal);
+      if (original.amountPaid >= original.total) {
+        original.status = "paid";
+      }
+    }
+    original.editHistory.push({
+      editedAt: new Date(),
+      editedBy: req.user?.name || "User",
+      reason: `Issued Credit Note ${creditNoteNumber}${reason ? `: ${reason}` : ""}`,
+    });
+    await original.save();
+
+    res.status(201).json(savedCreditNote);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
 module.exports = {
   getInvoices,
   getInvoiceById,
@@ -541,5 +670,6 @@ module.exports = {
   updateInvoice,
   updateInvoiceStatus,
   writeOffInvoice,
+  createCreditNote,
   deleteInvoice,
 };

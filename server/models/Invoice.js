@@ -6,9 +6,14 @@ const invoiceSchema = new mongoose.Schema(
     taxInvoiceNumber: { type: String, default: "" }, // IRD Gazette 2481/22 format: YYMMM_DEPT_SERIAL
     invoiceType: {
       type: String,
-      enum: ["tax", "proforma"],
+      enum: ["tax", "proforma", "credit_note"],
       default: "tax",
     },
+    creditedInvoice: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Invoice",
+    },
+    creditReason: { type: String, default: "" },
     placeOfSupply: { type: String, default: "" }, // Required by IRD Gazette 2481/22
     customer: {
       type: mongoose.Schema.Types.ObjectId,
