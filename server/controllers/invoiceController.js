@@ -8,46 +8,10 @@ const {
   formatDateYMDInTimezone,
   getSafeTimezone,
 } = require("../services/reportingService");
-
-// Generate IRD-compliant Tax Invoice Number: YYMMM_DEPT_SERIAL
-// e.g. 26JUL_BR01_1
-const generateTaxInvoiceNumber = async (Invoice, settings, invoiceDate) => {
-  const date = invoiceDate ? new Date(invoiceDate) : new Date();
-  const yy = date.getFullYear().toString().slice(-2);
-  const months = [
-    "JAN",
-    "FEB",
-    "MAR",
-    "APR",
-    "MAY",
-    "JUN",
-    "JUL",
-    "AUG",
-    "SEP",
-    "OCT",
-    "NOV",
-    "DEC",
-  ];
-  const mmm = months[date.getMonth()];
-  const dept = settings?.ird?.departmentCode || "BR01";
-
-  // Count invoices in the same month/year to get serial
-  const startOfMonth = new Date(date.getFullYear(), date.getMonth(), 1);
-  const endOfMonth = new Date(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    0,
-    23,
-    59,
-    59,
-  );
-  const countInMonth = await Invoice.countDocuments({
-    createdAt: { $gte: startOfMonth, $lte: endOfMonth },
-  });
-  const serial = countInMonth + 1;
-
-  return `${yy}${mmm}_${dept}_${serial}`;
-};
+const {
+  generateInvoiceNumber,
+  generateTaxInvoiceNumber,
+} = require("../utils/sequenceUtils");
 
 // @desc    Get all invoices (with optional server-side search, filters, and pagination)
 // @route   GET /api/invoices
@@ -195,7 +159,7 @@ const getInvoiceById = async (req, res) => {
 // @access  Private
 const createInvoice = async (req, res) => {
   try {
-    const { Invoice, Customer, Payment, Settings } = getTenantModels(
+    const { Invoice, Customer, Payment, Settings, Counter } = getTenantModels(
       req.dbConnection,
     );
 
@@ -262,15 +226,30 @@ const createInvoice = async (req, res) => {
       }
     }
 
-    // Fetch settings to get IRD department code
+    // Fetch settings and timezone
     const settings = await Settings.findOne();
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const resolvedType = invoiceType || "tax";
+    const resolvedStatus = status || "draft";
 
-    // Generate IRD-compliant Tax Invoice Number
-    const taxInvoiceNumber = await generateTaxInvoiceNumber(
+    const invoiceNumber = await generateInvoiceNumber(
+      Counter,
       Invoice,
-      settings,
       invoiceDate,
+      timezone,
     );
+
+    // Only assign an IRD Tax Invoice Number to finalized non-proforma invoices
+    let taxInvoiceNumber = "";
+    if (resolvedType !== "proforma" && resolvedStatus !== "draft") {
+      taxInvoiceNumber = await generateTaxInvoiceNumber(
+        Counter,
+        Invoice,
+        settings,
+        invoiceDate,
+        timezone,
+      );
+    }
 
     // Default placeOfSupply from settings if not provided
     const resolvedPlaceOfSupply =
@@ -280,6 +259,7 @@ const createInvoice = async (req, res) => {
       "";
 
     const invoice = new Invoice({
+      invoiceNumber,
       customer,
       customerInfo,
       items,
@@ -295,14 +275,14 @@ const createInvoice = async (req, res) => {
       dueDate,
       deliveryDate,
       paymentMethod,
-      status: status || "draft",
+      status: resolvedStatus,
       reference,
       taxInvoiceNumber,
       placeOfSupply: resolvedPlaceOfSupply,
       currency: currency?.code ? currency : undefined,
       exchangeRate:
         currency?.code && exchangeRate?.rate ? exchangeRate : undefined,
-      invoiceType: invoiceType || "tax",
+      invoiceType: resolvedType,
     });
 
     const createdInvoice = await invoice.save();
@@ -328,6 +308,15 @@ const createInvoice = async (req, res) => {
       if (createdInvoice.invoiceType === "proforma") {
         createdInvoice.invoiceType = "tax";
       }
+      if (!createdInvoice.taxInvoiceNumber) {
+        createdInvoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+          Counter,
+          Invoice,
+          settings,
+          invoiceDate,
+          timezone,
+        );
+      }
       await createdInvoice.save();
     }
 
@@ -342,7 +331,9 @@ const createInvoice = async (req, res) => {
 // @access  Private
 const updateInvoiceStatus = async (req, res) => {
   try {
-    const { Invoice, Payment } = getTenantModels(req.dbConnection);
+    const { Invoice, Payment, Settings, Counter } = getTenantModels(
+      req.dbConnection,
+    );
     const { status } = req.body;
     const invoice = await Invoice.findById(req.params.id);
 
@@ -384,6 +375,25 @@ const updateInvoiceStatus = async (req, res) => {
       }
 
       invoice.status = status;
+
+      if (
+        invoice.status !== "draft" &&
+        invoice.invoiceType !== "proforma" &&
+        !invoice.taxInvoiceNumber
+      ) {
+        const [settings, timezone] = await Promise.all([
+          Settings.findOne(),
+          getTenantTimezone(req.dbConnection),
+        ]);
+        invoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+          Counter,
+          Invoice,
+          settings,
+          invoice.invoiceDate,
+          getSafeTimezone(timezone),
+        );
+      }
+
       const updatedInvoice = await invoice.save();
       res.json(updatedInvoice);
     } else {
@@ -422,7 +432,7 @@ const writeOffInvoice = async (req, res) => {
 // @access Private
 const updateInvoice = async (req, res) => {
   try {
-    const { Invoice } = getTenantModels(req.dbConnection);
+    const { Invoice, Settings, Counter } = getTenantModels(req.dbConnection);
     const invoice = await Invoice.findById(req.params.id);
 
     if (invoice) {
@@ -445,6 +455,24 @@ const updateInvoice = async (req, res) => {
       if (!invoice.currency?.code) {
         invoice.currency = undefined;
         invoice.exchangeRate = undefined;
+      }
+
+      if (
+        invoice.status !== "draft" &&
+        invoice.invoiceType !== "proforma" &&
+        !invoice.taxInvoiceNumber
+      ) {
+        const [settings, timezone] = await Promise.all([
+          Settings.findOne(),
+          getTenantTimezone(req.dbConnection),
+        ]);
+        invoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+          Counter,
+          Invoice,
+          settings,
+          invoice.invoiceDate,
+          getSafeTimezone(timezone),
+        );
       }
 
       const updatedInvoice = await invoice.save();
