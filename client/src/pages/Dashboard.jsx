@@ -18,8 +18,8 @@ import { formatDate, formatTime } from "../utils/date";
 
 const PERIOD_OPTIONS = [
   { label: "7 Days", value: "7d" },
-  { label: "Month", value: "month" },
-  { label: "Year", value: "year" },
+  { label: "30 Days", value: "month" },
+  { label: "12 Months", value: "year" },
   { label: "All Time", value: "all" },
 ];
 
@@ -140,32 +140,45 @@ const Dashboard = () => {
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <StatsCard
-          title={`Sales (${periodLabel})`}
+          title={`Net Sales (${periodLabel})`}
           value={formatCurrency(stats?.periodSales || 0, settings)}
+          subtitle={
+            (stats?.periodTaxCollected || 0) > 0
+              ? `Gross: ${formatCurrency(stats?.periodGrossSales || 0, settings)}`
+              : "Excl. tax (accrual)"
+          }
           icon={DollarSign}
           color="text-green-500 bg-green-500"
         />
         <StatsCard
           title={`Orders (${periodLabel})`}
           value={stats?.periodOrders || 0}
+          subtitle="Finalized invoices"
           icon={ShoppingBag}
           color="text-blue-500 bg-blue-500"
         />
         <StatsCard
           title="Outstanding"
           value={formatCurrency(stats?.totalOutstanding || 0, settings)}
+          subtitle={
+            stats?.overdueCount > 0
+              ? `${stats.overdueCount} overdue • All time`
+              : "All-time receivables"
+          }
           icon={AlertCircle}
           color="text-red-500 bg-red-500"
         />
         <StatsCard
           title="Customers"
           value={stats?.totalCustomers || 0}
+          subtitle="All time"
           icon={Users}
           color="text-purple-500 bg-purple-500"
         />
         <StatsCard
-          title="Products"
+          title="Active Products"
           value={stats?.totalProducts || 0}
+          subtitle="All time"
           icon={Package}
           color="text-orange-500 bg-orange-500"
         />
@@ -175,25 +188,84 @@ const Dashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <SalesChart data={chartData} settings={settings} period={period} />
         <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
-          <h3 className="text-lg font-bold text-white mb-4">
-            Financial Summary
-          </h3>
-          <div className="space-y-4">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-bold text-white">
+              Financial Summary
+            </h3>
+            <span className="text-xs text-slate-400 bg-slate-800 px-2.5 py-1 rounded">
+              Accrual & Cash Flow
+            </span>
+          </div>
+          <div className="space-y-3">
             <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <span className="text-slate-400">{periodLabel} Sales</span>
+              <span className="text-slate-400">
+                Net Sales ({periodLabel})
+                <span className="block text-xs text-slate-500">
+                  Excl. tax, finalized invoices
+                </span>
+              </span>
               <span className="font-semibold text-green-500">
                 {formatCurrency(stats?.periodSales || 0, settings)}
               </span>
             </div>
             <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <span className="text-slate-400">{periodLabel} Expenses</span>
+              <span className="text-slate-400">
+                Tax Collected ({periodLabel})
+                <span className="block text-xs text-slate-500">
+                  VAT / Sales tax liability
+                </span>
+              </span>
+              <span className="font-semibold text-amber-400">
+                {formatCurrency(stats?.periodTaxCollected || 0, settings)}
+              </span>
+            </div>
+            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+              <span className="text-slate-400">Expenses ({periodLabel})</span>
               <span className="font-semibold text-red-500">
                 {formatCurrency(stats?.periodExpenses || 0, settings)}
               </span>
             </div>
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+            {(stats?.periodBadDebt || 0) > 0 && (
+              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+                <span className="text-slate-400">
+                  Bad Debt / Write-offs ({periodLabel})
+                </span>
+                <span className="font-semibold text-red-400">
+                  {formatCurrency(stats.periodBadDebt, settings)}
+                </span>
+              </div>
+            )}
+            <div className="flex justify-between items-center pb-3 border-b border-slate-700">
+              <span className="text-white font-medium">
+                Net Profit ({periodLabel})
+                <span className="block text-xs text-slate-500 font-normal">
+                  Net Sales − Expenses
+                  {(stats?.periodBadDebt || 0) > 0 ? " − Bad Debt" : ""}
+                </span>
+              </span>
+              <span
+                className={`font-bold text-lg ${(stats?.periodNetProfit || 0) >= 0
+                    ? "text-green-500"
+                    : "text-red-500"
+                  }`}
+              >
+                {formatCurrency(stats?.periodNetProfit || 0, settings)}
+              </span>
+            </div>
+            <div className="flex justify-between items-center pt-1">
               <span className="text-slate-400">
-                Outstanding Receivables
+                Cash Collected ({periodLabel})
+                <span className="block text-xs text-slate-500">
+                  Payments received in period
+                </span>
+              </span>
+              <span className="font-semibold text-emerald-400">
+                {formatCurrency(stats?.periodCashCollected || 0, settings)}
+              </span>
+            </div>
+            <div className="flex justify-between items-center pt-1">
+              <span className="text-slate-400">
+                Outstanding Receivables (All Time)
                 {stats?.overdueCount > 0 && (
                   <span className="ml-2 text-xs text-orange-400">
                     ({stats.overdueCount} overdue)
@@ -206,19 +278,6 @@ const Dashboard = () => {
               >
                 {formatCurrency(stats?.totalOutstanding || 0, settings)}
               </Link>
-            </div>
-            <div className="flex justify-between items-center pt-2">
-              <span className="text-white font-medium">
-                Net Profit ({periodLabel})
-              </span>
-              <span
-                className={`font-bold text-lg ${(stats?.periodNetProfit || 0) >= 0
-                    ? "text-green-500"
-                    : "text-red-500"
-                  }`}
-              >
-                {formatCurrency(stats?.periodNetProfit || 0, settings)}
-              </span>
             </div>
           </div>
         </div>
