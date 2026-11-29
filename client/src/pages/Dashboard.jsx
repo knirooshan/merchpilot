@@ -34,6 +34,7 @@ const PERIOD_LABELS = {
 const Dashboard = () => {
   const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
+  const isVatRegistered = settings?.tax?.registered === true;
   const [period, setPeriod] = useState("month");
 
   const {
@@ -141,12 +142,18 @@ const Dashboard = () => {
       {/* Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
         <StatsCard
-          title={`Net Sales (${periodLabel})`}
+          title={
+            isVatRegistered
+              ? `Net Sales (${periodLabel})`
+              : `Sales (${periodLabel})`
+          }
           value={formatCurrency(stats?.periodSales || 0, settings)}
           subtitle={
-            (stats?.periodTaxCollected || 0) > 0
-              ? `Gross: ${formatCurrency(stats?.periodGrossSales || 0, settings)}`
-              : "Excl. tax (accrual)"
+            isVatRegistered
+              ? (stats?.periodTaxCollected || 0) > 0
+                ? `Gross: ${formatCurrency(stats?.periodGrossSales || 0, settings)}`
+                : "Excl. tax (accrual)"
+              : "Finalized invoices"
           }
           icon={DollarSign}
           color="text-green-500 bg-green-500"
@@ -200,26 +207,32 @@ const Dashboard = () => {
           <div className="space-y-3">
             <div className="flex justify-between items-center pb-2 border-b border-slate-800">
               <span className="text-slate-400">
-                Net Sales ({periodLabel})
+                {isVatRegistered
+                  ? `Net Sales (${periodLabel})`
+                  : `Sales (${periodLabel})`}
                 <span className="block text-xs text-slate-500">
-                  Excl. tax, finalized invoices
+                  {isVatRegistered
+                    ? "Excl. tax, finalized invoices"
+                    : "Finalized invoices"}
                 </span>
               </span>
               <span className="font-semibold text-green-500">
                 {formatCurrency(stats?.periodSales || 0, settings)}
               </span>
             </div>
-            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
-              <span className="text-slate-400">
-                Tax Collected ({periodLabel})
-                <span className="block text-xs text-slate-500">
-                  VAT / Sales tax liability
+            {isVatRegistered && (
+              <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+                <span className="text-slate-400">
+                  Tax Collected ({periodLabel})
+                  <span className="block text-xs text-slate-500">
+                    VAT / Sales tax liability
+                  </span>
                 </span>
-              </span>
-              <span className="font-semibold text-amber-400">
-                {formatCurrency(stats?.periodTaxCollected || 0, settings)}
-              </span>
-            </div>
+                <span className="font-semibold text-amber-400">
+                  {formatCurrency(stats?.periodTaxCollected || 0, settings)}
+                </span>
+              </div>
+            )}
             <div className="flex justify-between items-center pb-2 border-b border-slate-800">
               <span className="text-slate-400">Expenses ({periodLabel})</span>
               <span className="font-semibold text-red-500">
@@ -240,7 +253,7 @@ const Dashboard = () => {
               <span className="text-white font-medium">
                 Net Profit ({periodLabel})
                 <span className="block text-xs text-slate-500 font-normal">
-                  Net Sales − Expenses
+                  {isVatRegistered ? "Net Sales" : "Sales"} − Expenses
                   {(stats?.periodBadDebt || 0) > 0 ? " − Bad Debt" : ""}
                 </span>
               </span>

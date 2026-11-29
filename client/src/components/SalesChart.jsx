@@ -13,16 +13,18 @@ import { formatCurrency, formatCompactCurrency } from "../utils/currency";
 const CustomTooltip = ({ active, payload, settings }) => {
   if (active && payload && payload.length) {
     const row = payload[0].payload;
+    const isVatRegistered = settings?.tax?.registered === true;
     return (
       <div className="bg-slate-900 p-3 border border-slate-800 rounded shadow-lg space-y-1">
         <p className="text-sm font-medium text-slate-300 mb-1">{row.name}</p>
         <p className="text-sm text-blue-400 font-semibold">
-          Net Sales: {formatCurrency(row.sales || 0, settings)}
+          {isVatRegistered ? "Net Sales" : "Sales"}:{" "}
+          {formatCurrency(row.sales || 0, settings)}
         </p>
         <p className="text-sm text-emerald-400 font-semibold">
           Cash Collected: {formatCurrency(row.cashCollected || 0, settings)}
         </p>
-        {row.grossSales > (row.sales || 0) && (
+        {isVatRegistered && row.grossSales > (row.sales || 0) && (
           <p className="text-xs text-slate-400">
             Gross (incl. tax): {formatCurrency(row.grossSales, settings)}
           </p>
@@ -34,6 +36,7 @@ const CustomTooltip = ({ active, payload, settings }) => {
 };
 
 const SalesChart = ({ data, settings, period }) => {
+  const isVatRegistered = settings?.tax?.registered === true;
   const chartTitles = {
     "7d": "Sales Volume vs Cash Collected - Last 7 Days",
     month: "Sales Volume vs Cash Collected - Last 30 Days",
@@ -68,7 +71,7 @@ const SalesChart = ({ data, settings, period }) => {
             <Line
               type="monotone"
               dataKey="sales"
-              name="Net Sales (Excl. Tax)"
+              name={isVatRegistered ? "Net Sales (Excl. Tax)" : "Sales"}
               stroke="#3b82f6"
               strokeWidth={2}
               dot={{ fill: "#3b82f6", strokeWidth: 2 }}

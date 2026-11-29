@@ -131,7 +131,10 @@ const INVOICE_STATUS_STYLES = {
 
 const Reports = () => {
   const { data: settings } = useSelector((state) => state.settings);
+  const isVatRegistered = settings?.tax?.registered === true;
   const [activeTab, setActiveTab] = useState("sales"); // 'sales' or 'profit-loss'
+  const effectiveTab =
+    !isVatRegistered && activeTab === "tax" ? "sales" : activeTab;
   const [timeframe, setTimeframe] = useState("monthly");
   const [dateRange, setDateRange] = useState({
     startDate: "",
@@ -159,7 +162,7 @@ const Reports = () => {
         stats: salesRes.data?.summary || {},
       };
     },
-    enabled: activeTab === "sales",
+    enabled: effectiveTab === "sales",
     placeholderData: (previousData) => previousData,
   });
 
@@ -178,7 +181,7 @@ const Reports = () => {
         stats: res.data?.summary || {},
       };
     },
-    enabled: activeTab === "profit-loss",
+    enabled: effectiveTab === "profit-loss",
     placeholderData: (previousData) => previousData,
   });
 
@@ -200,26 +203,26 @@ const Reports = () => {
         stats: res.data?.summary || {},
       };
     },
-    enabled: activeTab === "tax",
+    enabled: effectiveTab === "tax" && isVatRegistered,
     placeholderData: (previousData) => previousData,
   });
 
   const loading =
-    activeTab === "sales"
+    effectiveTab === "sales"
       ? loadingSales
-      : activeTab === "profit-loss"
+      : effectiveTab === "profit-loss"
         ? loadingProfitLoss
         : loadingTax;
   const isFetching =
-    activeTab === "sales"
+    effectiveTab === "sales"
       ? isFetchingSales
-      : activeTab === "profit-loss"
+      : effectiveTab === "profit-loss"
         ? isFetchingProfitLoss
         : isFetchingTax;
   const stats =
-    activeTab === "sales"
+    effectiveTab === "sales"
       ? salesResult?.stats
-      : activeTab === "profit-loss"
+      : effectiveTab === "profit-loss"
         ? profitLossResult?.stats
         : taxResult?.stats;
   const salesData = salesResult?.salesData;
@@ -229,7 +232,7 @@ const Reports = () => {
   const downloadPdfMutation = useMutation({
     mutationFn: async () => {
       const endpoint =
-        activeTab === "sales"
+        effectiveTab === "sales"
           ? ENDPOINTS.PDF_SALES_REPORT
           : ENDPOINTS.PDF_PROFIT_LOSS_REPORT;
       const response = await apiClient.post(
@@ -249,7 +252,7 @@ const Reports = () => {
       link.href = url;
       link.setAttribute(
         "download",
-        `${activeTab === "sales" ? "Sales" : "Profit_Loss"}_Report_${timeframe}.pdf`,
+        `${effectiveTab === "sales" ? "Sales" : "Profit_Loss"}_Report_${timeframe}.pdf`,
       );
       document.body.appendChild(link);
       link.click();
@@ -285,49 +288,61 @@ const Reports = () => {
   };
 
   const prepareReportExport = (rawData) => {
-    if (activeTab === "sales") {
+    if (effectiveTab === "sales") {
       const salesList = rawData?.salesData?.salesList || [];
       const chartData = rawData?.salesData?.chartData || [];
 
       const csvColumns =
         salesList.length > 0
           ? [
-            { key: "invoiceDate", label: "Invoice Date" },
-            { key: "invoiceNumber", label: "Invoice #" },
-            {
-              key: "customer",
-              label: "Customer",
-              accessor: (inv) => getCustomerDisplayName(inv),
-            },
-            { key: "status", label: "Status" },
-            {
-              key: "netSales",
-              label: "Net Sales",
-              accessor: (inv) => inv.baseNetSales ?? (inv.total || 0) - (inv.tax || 0),
-            },
-            {
-              key: "tax",
-              label: "Tax",
-              accessor: (inv) => inv.baseTax ?? inv.tax ?? 0,
-            },
-            {
-              key: "total",
-              label: "Total",
-              accessor: (inv) => inv.baseTotal ?? inv.total ?? 0,
-            },
-            {
-              key: "amountPaid",
-              label: "Paid",
-              accessor: (inv) => inv.baseAmountPaid ?? inv.amountPaid ?? 0,
-            },
-          ]
+              { key: "invoiceDate", label: "Invoice Date" },
+              { key: "invoiceNumber", label: "Invoice #" },
+              {
+                key: "customer",
+                label: "Customer",
+                accessor: (inv) => getCustomerDisplayName(inv),
+              },
+              { key: "status", label: "Status" },
+              ...(isVatRegistered
+                ? [
+                    {
+                      key: "netSales",
+                      label: "Net Sales",
+                      accessor: (inv) =>
+                        inv.baseNetSales ?? (inv.total || 0) - (inv.tax || 0),
+                    },
+                    {
+                      key: "tax",
+                      label: "Tax",
+                      accessor: (inv) => inv.baseTax ?? inv.tax ?? 0,
+                    },
+                  ]
+                : []),
+              {
+                key: "total",
+                label: "Total",
+                accessor: (inv) => inv.baseTotal ?? inv.total ?? 0,
+              },
+              {
+                key: "amountPaid",
+                label: "Paid",
+                accessor: (inv) => inv.baseAmountPaid ?? inv.amountPaid ?? 0,
+              },
+            ]
           : [
-            { key: "name", label: "Period" },
-            { key: "netSales", label: "Net Sales" },
-            { key: "taxCollected", label: "Tax" },
-            { key: "grossSales", label: "Gross Sales" },
-            { key: "cashCollected", label: "Cash Collected" },
-          ];
+              { key: "name", label: "Period" },
+              {
+                key: "netSales",
+                label: isVatRegistered ? "Net Sales" : "Sales",
+              },
+              ...(isVatRegistered
+                ? [
+                    { key: "taxCollected", label: "Tax" },
+                    { key: "grossSales", label: "Gross Sales" },
+                  ]
+                : []),
+              { key: "cashCollected", label: "Cash Collected" },
+            ];
 
       return {
         rows: salesList.length > 0 ? salesList : chartData,
@@ -345,7 +360,7 @@ const Reports = () => {
       };
     }
 
-    if (activeTab === "tax") {
+    if (effectiveTab === "tax") {
       const taxInvoices = rawData?.taxData?.taxInvoices || [];
       return {
         rows: taxInvoices,
@@ -420,18 +435,18 @@ const Reports = () => {
         <div className="flex flex-wrap items-center gap-3">
           <ExportMenu
             filename={
-              activeTab === "sales"
+              effectiveTab === "sales"
                 ? `sales_report_${timeframe}`
-                : activeTab === "profit-loss"
+                : effectiveTab === "profit-loss"
                   ? `profit_loss_report_${timeframe}`
                   : "tax_vat_summary"
             }
             data={
-              activeTab === "sales"
+              effectiveTab === "sales"
                 ? salesData
                   ? { stats, salesData }
                   : null
-                : activeTab === "profit-loss"
+                : effectiveTab === "profit-loss"
                   ? profitLossData
                     ? { stats, profitLossData }
                     : null
@@ -441,22 +456,22 @@ const Reports = () => {
             }
             prepareExport={prepareReportExport}
             rootName={
-              activeTab === "sales"
+              effectiveTab === "sales"
                 ? "salesReport"
-                : activeTab === "profit-loss"
+                : effectiveTab === "profit-loss"
                   ? "profitLossReport"
                   : "taxReport"
             }
             itemName="record"
             disabled={
-              activeTab === "sales"
+              effectiveTab === "sales"
                 ? !salesData
-                : activeTab === "profit-loss"
+                : effectiveTab === "profit-loss"
                   ? !profitLossData
                   : !taxData
             }
           />
-          {activeTab !== "tax" && (
+          {effectiveTab !== "tax" && (
             <button
               onClick={handleDownloadPDF}
               disabled={downloadPdfMutation.isPending}
@@ -465,7 +480,7 @@ const Reports = () => {
               <Download size={18} />
               {downloadPdfMutation.isPending
                 ? "Downloading..."
-                : `Download ${activeTab === "sales" ? "Sales" : "P&L"} PDF`}
+                : `Download ${effectiveTab === "sales" ? "Sales" : "P&L"} PDF`}
             </button>
           )}
         </div>
@@ -475,40 +490,45 @@ const Reports = () => {
       <div className="flex border-b border-slate-800">
         <button
           onClick={() => setActiveTab("sales")}
-          className={`px-6 py-3 text-sm font-medium transition-colors relative ${activeTab === "sales"
-            ? "text-blue-500"
-            : "text-slate-400 hover:text-slate-200"
-            }`}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+            effectiveTab === "sales"
+              ? "text-blue-500"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
         >
           Sales Report
-          {activeTab === "sales" && (
+          {effectiveTab === "sales" && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
           )}
         </button>
         <button
           onClick={() => setActiveTab("profit-loss")}
-          className={`px-6 py-3 text-sm font-medium transition-colors relative ${activeTab === "profit-loss"
-            ? "text-blue-500"
-            : "text-slate-400 hover:text-slate-200"
-            }`}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+            effectiveTab === "profit-loss"
+              ? "text-blue-500"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
         >
           Profit & Loss
-          {activeTab === "profit-loss" && (
+          {effectiveTab === "profit-loss" && (
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
           )}
         </button>
-        <button
-          onClick={() => setActiveTab("tax")}
-          className={`px-6 py-3 text-sm font-medium transition-colors relative ${activeTab === "tax"
-            ? "text-blue-500"
-            : "text-slate-400 hover:text-slate-200"
+        {isVatRegistered && (
+          <button
+            onClick={() => setActiveTab("tax")}
+            className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+              effectiveTab === "tax"
+                ? "text-blue-500"
+                : "text-slate-400 hover:text-slate-200"
             }`}
-        >
-          Tax / VAT Summary
-          {activeTab === "tax" && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
-          )}
-        </button>
+          >
+            Tax / VAT Summary
+            {effectiveTab === "tax" && (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
+            )}
+          </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -580,13 +600,17 @@ const Reports = () => {
         </div>
       </div>
 
-      {activeTab === "sales" ? (
+      {effectiveTab === "sales" ? (
         <div className="space-y-6">
           {/* Sales Stats */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div
+            className={`grid grid-cols-1 sm:grid-cols-2 ${
+              isVatRegistered ? "lg:grid-cols-3" : "lg:grid-cols-4"
+            } gap-6`}
+          >
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">
-                Net Sales (Excl. Tax)
+                {isVatRegistered ? "Net Sales (Excl. Tax)" : "Total Sales"}
               </h3>
               <p className="text-3xl font-bold text-white mt-1">
                 {formatCurrency(stats?.netSales ?? stats?.totalSales ?? 0, settings)}
@@ -595,18 +619,20 @@ const Reports = () => {
                 Accrual revenue from finalized invoices
               </p>
             </div>
-            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
-              <h3 className="text-slate-400 text-sm font-medium">
-                Tax Collected
-              </h3>
-              <p className="text-3xl font-bold text-amber-400 mt-1">
-                {formatCurrency(stats?.taxCollected || 0, settings)}
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Gross Sales (Incl. Tax):{" "}
-                {formatCurrency(stats?.grossSales || 0, settings)}
-              </p>
-            </div>
+            {isVatRegistered && (
+              <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+                <h3 className="text-slate-400 text-sm font-medium">
+                  Tax Collected
+                </h3>
+                <p className="text-3xl font-bold text-amber-400 mt-1">
+                  {formatCurrency(stats?.taxCollected || 0, settings)}
+                </p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Gross Sales (Incl. Tax):{" "}
+                  {formatCurrency(stats?.grossSales || 0, settings)}
+                </p>
+              </div>
+            )}
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">
                 Cash Collected
@@ -632,7 +658,9 @@ const Reports = () => {
             </div>
             <Link
               to="/outstanding-invoices"
-              className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800 hover:border-red-800/50 transition-colors sm:col-span-2 lg:col-span-2"
+              className={`bg-slate-900 p-6 rounded-lg shadow border border-slate-800 hover:border-red-800/50 transition-colors ${
+                isVatRegistered ? "sm:col-span-2 lg:col-span-2" : ""
+              }`}
             >
               <h3 className="text-slate-400 text-sm font-medium">
                 Outstanding Receivables (All Time)
@@ -651,7 +679,8 @@ const Reports = () => {
             {/* Sales Chart */}
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h2 className="text-lg font-medium text-white mb-4 capitalize">
-                {timeframe} Net Sales vs Cash Collected
+                {timeframe} {isVatRegistered ? "Net Sales" : "Sales"} vs Cash
+                Collected
               </h2>
               <div className="h-80">
                 <ResponsiveContainer width="100%" height="100%">
@@ -668,7 +697,7 @@ const Reports = () => {
                     <Bar
                       dataKey="netSales"
                       fill="#4F46E5"
-                      name="Net Sales (Excl. Tax)"
+                      name={isVatRegistered ? "Net Sales (Excl. Tax)" : "Sales"}
                     />
                     <Bar
                       dataKey="cashCollected"
@@ -739,13 +768,15 @@ const Reports = () => {
             </div>
           </div>
         </div>
-      ) : activeTab === "profit-loss" ? (
+      ) : effectiveTab === "profit-loss" ? (
         <div className="space-y-6">
           {/* P&L Stats */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">
-                Net Revenue (Excl. Tax)
+                {isVatRegistered
+                  ? "Net Revenue (Excl. Tax)"
+                  : "Total Revenue"}
               </h3>
               <p className="text-3xl font-bold text-white mt-1">
                 {formatCurrency(
@@ -760,10 +791,13 @@ const Reports = () => {
                   {(stats?.grossMargin || 0).toFixed(1)}%)
                 </p>
               ) : (
-                <p className="text-xs text-slate-500 mt-1">
-                  Output VAT: {formatCurrency(stats?.taxCollected || 0, settings)}{" "}
-                  • Input VAT: {formatCurrency(stats?.inputTax || 0, settings)}
-                </p>
+                isVatRegistered && (
+                  <p className="text-xs text-slate-500 mt-1">
+                    Output VAT:{" "}
+                    {formatCurrency(stats?.taxCollected || 0, settings)} • Input
+                    VAT: {formatCurrency(stats?.inputTax || 0, settings)}
+                  </p>
+                )
               )}
             </div>
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
@@ -773,14 +807,18 @@ const Reports = () => {
               <p className="text-3xl font-bold text-red-400 mt-1">
                 {formatCurrency(stats?.totalExpenses || 0, settings)}
               </p>
-              <p className="text-xs text-slate-500 mt-1">
-                {(stats?.inputTax || 0) > 0
-                  ? `Excl. Input VAT (${formatCurrency(stats.inputTax, settings)})`
-                  : "Excl. recoverable Input VAT"}
-                {(stats?.badDebt || 0) > 0
-                  ? ` • + Bad Debt: ${formatCurrency(stats.badDebt, settings)}`
-                  : ""}
-              </p>
+              {(isVatRegistered || (stats?.badDebt || 0) > 0) && (
+                <p className="text-xs text-slate-500 mt-1">
+                  {isVatRegistered
+                    ? (stats?.inputTax || 0) > 0
+                      ? `Excl. Input VAT (${formatCurrency(stats.inputTax, settings)})`
+                      : "Excl. recoverable Input VAT"
+                    : ""}
+                  {(stats?.badDebt || 0) > 0
+                    ? `${isVatRegistered ? " • " : ""}+ Bad Debt: ${formatCurrency(stats.badDebt, settings)}`
+                    : ""}
+                </p>
+              )}
             </div>
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">
@@ -822,7 +860,7 @@ const Reports = () => {
                   <Bar
                     dataKey="netSales"
                     fill="#3B82F6"
-                    name="Net Revenue"
+                    name={isVatRegistered ? "Net Revenue" : "Revenue"}
                   />
                   <Bar
                     dataKey="expenses"

@@ -1711,6 +1711,8 @@ const generateSalesReportPDF = (
         );
 
       // Summary
+      const isVatRegistered = settings?.tax?.registered === true;
+
       doc
         .fillColor("#111827")
         .fontSize(14)
@@ -1722,26 +1724,31 @@ const generateSalesReportPDF = (
       const grossSalesVal = stats.grossSales ?? netSalesVal + taxVal;
       const cashVal = stats.cashCollected ?? 0;
 
-      const summaryCards = [
-        { label: "NET SALES (EXCL. TAX)", val: netSalesVal, color: "#4F46E5", x: 50 },
-        { label: "TAX COLLECTED", val: taxVal, color: "#D97706", x: 176 },
-        { label: "GROSS SALES (INCL. TAX)", val: grossSalesVal, color: "#111827", x: 302 },
-        { label: "CASH COLLECTED", val: cashVal, color: "#059669", x: 428 },
-      ];
+      const summaryCards = isVatRegistered
+        ? [
+            { label: "NET SALES (EXCL. TAX)", val: netSalesVal, color: "#4F46E5", x: 50, w: 122 },
+            { label: "TAX COLLECTED", val: taxVal, color: "#D97706", x: 176, w: 122 },
+            { label: "GROSS SALES (INCL. TAX)", val: grossSalesVal, color: "#111827", x: 302, w: 122 },
+            { label: "CASH COLLECTED", val: cashVal, color: "#059669", x: 428, w: 122 },
+          ]
+        : [
+            { label: "TOTAL SALES", val: netSalesVal, color: "#4F46E5", x: 50, w: 245 },
+            { label: "CASH COLLECTED", val: cashVal, color: "#059669", x: 305, w: 245 },
+          ];
 
       summaryCards.forEach((card) => {
-        doc.rect(card.x, 252, 122, 56).fill("#F9FAFB");
+        doc.rect(card.x, 252, card.w, 56).fill("#F9FAFB");
         doc
           .fillColor("#4B5563")
           .fontSize(7)
           .font("Helvetica")
-          .text(card.label, card.x + 8, 263, { width: 106 });
+          .text(card.label, card.x + 8, 263, { width: card.w - 16 });
         doc
           .fillColor(card.color)
           .fontSize(11)
           .font("Helvetica-Bold")
           .text(formatCurrency(card.val, settings), card.x + 8, 280, {
-            width: 106,
+            width: card.w - 16,
           });
       });
 
@@ -1753,17 +1760,29 @@ const generateSalesReportPDF = (
         .text("Sales Breakdown", 50, 330);
 
       let y = 355;
-      doc
-        .rect(50, y, 500, 25)
-        .fill("#F3F4F6")
-        .fillColor("#4B5563")
-        .fontSize(8)
-        .font("Helvetica-Bold")
-        .text("PERIOD", 58, y + 8)
-        .text("NET SALES", 190, y + 8, { width: 85, align: "right" })
-        .text("TAX", 280, y + 8, { width: 70, align: "right" })
-        .text("GROSS SALES", 355, y + 8, { width: 90, align: "right" })
-        .text("CASH COLLECTED", 450, y + 8, { width: 92, align: "right" });
+      if (isVatRegistered) {
+        doc
+          .rect(50, y, 500, 25)
+          .fill("#F3F4F6")
+          .fillColor("#4B5563")
+          .fontSize(8)
+          .font("Helvetica-Bold")
+          .text("PERIOD", 58, y + 8)
+          .text("NET SALES", 190, y + 8, { width: 85, align: "right" })
+          .text("TAX", 280, y + 8, { width: 70, align: "right" })
+          .text("GROSS SALES", 355, y + 8, { width: 90, align: "right" })
+          .text("CASH COLLECTED", 450, y + 8, { width: 92, align: "right" });
+      } else {
+        doc
+          .rect(50, y, 500, 25)
+          .fill("#F3F4F6")
+          .fillColor("#4B5563")
+          .fontSize(8)
+          .font("Helvetica-Bold")
+          .text("PERIOD", 58, y + 8)
+          .text("SALES", 270, y + 8, { width: 130, align: "right" })
+          .text("CASH COLLECTED", 410, y + 8, { width: 132, align: "right" });
+      }
 
       y += 25;
 
@@ -1780,25 +1799,39 @@ const generateSalesReportPDF = (
         const itemCash = item.cashCollected ?? 0;
 
         doc.rect(50, y, 500, 20).fill(bgColor);
-        doc
-          .fillColor("#111827")
-          .text(item.name, 58, y + 6)
-          .text(formatCurrency(itemNet, settings), 190, y + 6, {
-            width: 85,
-            align: "right",
-          })
-          .text(formatCurrency(itemTax, settings), 280, y + 6, {
-            width: 70,
-            align: "right",
-          })
-          .text(formatCurrency(itemGross, settings), 355, y + 6, {
-            width: 90,
-            align: "right",
-          })
-          .text(formatCurrency(itemCash, settings), 450, y + 6, {
-            width: 92,
-            align: "right",
-          });
+        if (isVatRegistered) {
+          doc
+            .fillColor("#111827")
+            .text(item.name, 58, y + 6)
+            .text(formatCurrency(itemNet, settings), 190, y + 6, {
+              width: 85,
+              align: "right",
+            })
+            .text(formatCurrency(itemTax, settings), 280, y + 6, {
+              width: 70,
+              align: "right",
+            })
+            .text(formatCurrency(itemGross, settings), 355, y + 6, {
+              width: 90,
+              align: "right",
+            })
+            .text(formatCurrency(itemCash, settings), 450, y + 6, {
+              width: 92,
+              align: "right",
+            });
+        } else {
+          doc
+            .fillColor("#111827")
+            .text(item.name, 58, y + 6)
+            .text(formatCurrency(itemNet, settings), 270, y + 6, {
+              width: 130,
+              align: "right",
+            })
+            .text(formatCurrency(itemCash, settings), 410, y + 6, {
+              width: 132,
+              align: "right",
+            });
+        }
         y += 20;
       });
 
@@ -1816,19 +1849,33 @@ const generateSalesReportPDF = (
         .text("Sales Invoices", 50, y);
       y += 25;
 
-      doc
-        .rect(50, y, 500, 25)
-        .fill("#F3F4F6")
-        .fillColor("#4B5563")
-        .fontSize(8)
-        .font("Helvetica-Bold")
-        .text("DATE", 58, y + 8)
-        .text("INVOICE #", 112, y + 8)
-        .text("CUSTOMER", 185, y + 8)
-        .text("STATUS", 295, y + 8)
-        .text("NET", 355, y + 8, { width: 60, align: "right" })
-        .text("TAX", 420, y + 8, { width: 55, align: "right" })
-        .text("TOTAL", 480, y + 8, { width: 62, align: "right" });
+      if (isVatRegistered) {
+        doc
+          .rect(50, y, 500, 25)
+          .fill("#F3F4F6")
+          .fillColor("#4B5563")
+          .fontSize(8)
+          .font("Helvetica-Bold")
+          .text("DATE", 58, y + 8)
+          .text("INVOICE #", 112, y + 8)
+          .text("CUSTOMER", 185, y + 8)
+          .text("STATUS", 295, y + 8)
+          .text("NET", 355, y + 8, { width: 60, align: "right" })
+          .text("TAX", 420, y + 8, { width: 55, align: "right" })
+          .text("TOTAL", 480, y + 8, { width: 62, align: "right" });
+      } else {
+        doc
+          .rect(50, y, 500, 25)
+          .fill("#F3F4F6")
+          .fillColor("#4B5563")
+          .fontSize(8)
+          .font("Helvetica-Bold")
+          .text("DATE", 58, y + 8)
+          .text("INVOICE #", 125, y + 8)
+          .text("CUSTOMER", 215, y + 8)
+          .text("STATUS", 365, y + 8)
+          .text("TOTAL", 455, y + 8, { width: 87, align: "right" });
+      }
       y += 25;
 
       doc.font("Helvetica").fontSize(8);
@@ -1848,24 +1895,37 @@ const generateSalesReportPDF = (
         const taxAmt = inv.baseTax ?? inv.tax ?? 0;
         const totalAmt = inv.baseTotal ?? inv.total ?? 0;
 
-        doc
-          .fillColor("#111827")
-          .text(formatDate(inv.invoiceDate || inv.date, settings), 58, y + 6)
-          .text(inv.invoiceNumber || "N/A", 112, y + 6, { width: 70 })
-          .text(custName, 185, y + 6, { width: 105 })
-          .text((inv.status || "").replace(/_/g, " "), 295, y + 6, { width: 58 })
-          .text(formatCurrency(netAmt, settings), 355, y + 6, {
-            width: 60,
-            align: "right",
-          })
-          .text(formatCurrency(taxAmt, settings), 420, y + 6, {
-            width: 55,
-            align: "right",
-          })
-          .text(formatCurrency(totalAmt, settings), 480, y + 6, {
-            width: 62,
-            align: "right",
-          });
+        if (isVatRegistered) {
+          doc
+            .fillColor("#111827")
+            .text(formatDate(inv.invoiceDate || inv.date, settings), 58, y + 6)
+            .text(inv.invoiceNumber || "N/A", 112, y + 6, { width: 70 })
+            .text(custName, 185, y + 6, { width: 105 })
+            .text((inv.status || "").replace(/_/g, " "), 295, y + 6, { width: 58 })
+            .text(formatCurrency(netAmt, settings), 355, y + 6, {
+              width: 60,
+              align: "right",
+            })
+            .text(formatCurrency(taxAmt, settings), 420, y + 6, {
+              width: 55,
+              align: "right",
+            })
+            .text(formatCurrency(totalAmt, settings), 480, y + 6, {
+              width: 62,
+              align: "right",
+            });
+        } else {
+          doc
+            .fillColor("#111827")
+            .text(formatDate(inv.invoiceDate || inv.date, settings), 58, y + 6)
+            .text(inv.invoiceNumber || "N/A", 125, y + 6, { width: 85 })
+            .text(custName, 215, y + 6, { width: 145 })
+            .text((inv.status || "").replace(/_/g, " "), 365, y + 6, { width: 85 })
+            .text(formatCurrency(totalAmt, settings), 455, y + 6, {
+              width: 87,
+              align: "right",
+            });
+        }
         y += 16;
       });
 
@@ -2413,6 +2473,7 @@ const generateProfitLossReportPDF = (
         );
 
       // Summary Cards
+      const isVatRegistered = settings?.tax?.registered === true;
       const netRevenue = stats.netSales ?? stats.totalSales ?? 0;
       const cogsVal = stats.cogs ?? 0;
       const grossProfitVal = stats.grossProfit ?? netRevenue - cogsVal;
@@ -2427,7 +2488,11 @@ const generateProfitLossReportPDF = (
       doc
         .fillColor("#4B5563")
         .fontSize(8)
-        .text("NET REVENUE (EXCL. TAX)", 60, 243);
+        .text(
+          isVatRegistered ? "NET REVENUE (EXCL. TAX)" : "TOTAL REVENUE",
+          60,
+          243,
+        );
       doc
         .fillColor("#111827")
         .fontSize(12)
@@ -2477,16 +2542,14 @@ const generateProfitLossReportPDF = (
 
       // Cash flow & Tax reconciliation bar
       doc.rect(50, 298, 500, 24).fill("#F3F4F6");
+      const cashFlowLine = isVatRegistered
+        ? `Cash Flow: Collected ${formatCurrency(cashCollectedVal, settings)} • Net ${formatCurrency(netCashFlowVal, settings)}   |   Net VAT: ${formatCurrency(stats.netTaxPayable ?? stats.taxCollected ?? 0, settings)}`
+        : `Cash Flow: Collected ${formatCurrency(cashCollectedVal, settings)} • Net Cash Flow: ${formatCurrency(netCashFlowVal, settings)}`;
       doc
         .fillColor("#4B5563")
         .fontSize(8)
         .font("Helvetica")
-        .text(
-          `Cash Flow: Collected ${formatCurrency(cashCollectedVal, settings)} • Net ${formatCurrency(netCashFlowVal, settings)}   |   Net VAT: ${formatCurrency(stats.netTaxPayable ?? stats.taxCollected ?? 0, settings)}`,
-          60,
-          306,
-          { width: 480 },
-        );
+        .text(cashFlowLine, 60, 306, { width: 480 });
 
       let y = 338;
 

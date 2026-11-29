@@ -29,6 +29,7 @@ import {
 const Expenses = () => {
   const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
+  const isVatRegistered = settings?.tax?.registered === true;
   const queryClient = useQueryClient();
 
   const [showForm, setShowForm] = useState(false);
@@ -494,39 +495,46 @@ const Expenses = () => {
                     required
                   />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">
-                    Input VAT / Tax Included
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0.00"
-                    value={formData.taxAmount}
-                    onChange={(e) =>
-                      setFormData({ ...formData, taxAmount: e.target.value })
-                    }
-                    className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-300 mb-1">
-                    Supplier TIN / VAT #
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Optional"
-                    value={formData.supplierTaxNumber}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        supplierTaxNumber: e.target.value,
-                      })
-                    }
-                    className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                  />
-                </div>
+                {isVatRegistered && (
+                  <>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-300 mb-1">
+                        Input VAT / Tax Included
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={formData.taxAmount}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            taxAmount: e.target.value,
+                          })
+                        }
+                        className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-slate-300 mb-1">
+                        Supplier TIN / VAT #
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Optional"
+                        value={formData.supplierTaxNumber}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            supplierTaxNumber: e.target.value,
+                          })
+                        }
+                        className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-slate-300 mb-1">
                     Category
