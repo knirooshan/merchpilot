@@ -1,12 +1,16 @@
 const { getTenantModels } = require("../models/tenantModels");
 const { parseStartOfDay, parseEndOfDay, getTenantTimezone } = require("../utils/dateUtils");
+const { generateTaxInvoiceNumber } = require("../utils/sequenceUtils");
+const { getSafeTimezone } = require("../services/reportingService");
 
 // @desc    Create a new payment
 // @route   POST /api/payments
 // @access  Private
 const createPayment = async (req, res) => {
   try {
-    const { Payment, Invoice } = getTenantModels(req.dbConnection);
+    const { Payment, Invoice, Settings, Counter } = getTenantModels(
+      req.dbConnection,
+    );
     const {
       amount,
       date,
@@ -53,6 +57,24 @@ const createPayment = async (req, res) => {
 
         if (invoice.invoiceType === "proforma") {
           invoice.invoiceType = "tax";
+        }
+
+        if (
+          invoice.status !== "draft" &&
+          invoice.invoiceType !== "proforma" &&
+          !invoice.taxInvoiceNumber
+        ) {
+          const [settings, timezone] = await Promise.all([
+            Settings.findOne(),
+            getTenantTimezone(req.dbConnection),
+          ]);
+          invoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+            Counter,
+            Invoice,
+            settings,
+            invoice.invoiceDate,
+            getSafeTimezone(timezone),
+          );
         }
 
         await invoice.save();
@@ -186,7 +208,9 @@ const getPayments = async (req, res) => {
 // @access  Private
 const updatePayment = async (req, res) => {
   try {
-    const { Payment, Invoice } = getTenantModels(req.dbConnection);
+    const { Payment, Invoice, Settings, Counter } = getTenantModels(
+      req.dbConnection,
+    );
     const payment = await Payment.findById(req.params.id);
 
     if (payment) {
@@ -232,6 +256,24 @@ const updatePayment = async (req, res) => {
 
           if (paid > 0 && invoice.invoiceType === "proforma") {
             invoice.invoiceType = "tax";
+          }
+
+          if (
+            invoice.status !== "draft" &&
+            invoice.invoiceType !== "proforma" &&
+            !invoice.taxInvoiceNumber
+          ) {
+            const [settings, timezone] = await Promise.all([
+              Settings.findOne(),
+              getTenantTimezone(req.dbConnection),
+            ]);
+            invoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+              Counter,
+              Invoice,
+              settings,
+              invoice.invoiceDate,
+              getSafeTimezone(timezone),
+            );
           }
 
           await invoice.save();

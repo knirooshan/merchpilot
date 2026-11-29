@@ -100,6 +100,7 @@ export const ENDPOINTS = {
   REPORTS_SALES: `${API_URL}/reports/sales`,
   REPORTS_PROFIT_LOSS: `${API_URL}/reports/profit-loss`,
   REPORTS_OUTSTANDING: `${API_URL}/reports/outstanding`,
+  REPORTS_TAX: `${API_URL}/reports/tax`,
 
   // Images
   IMAGES_TO_BASE64: `${API_URL}/images/to-base64`,
@@ -111,6 +112,7 @@ export const ENDPOINTS = {
 
   // Invoice specific
   INVOICE_WRITE_OFF: (id) => `${API_URL}/invoices/${id}/write-off`,
+  INVOICE_CREDIT_NOTE: (id) => `${API_URL}/invoices/${id}/credit-note`,
 
   // PDF
   PDF_INVOICE: (id) => `${API_URL}/pdf/invoice/${id}`,

@@ -29,14 +29,12 @@ const statusStyles = {
   overdue: "bg-red-900/50 text-red-400 border border-red-800",
   partially_paid: "bg-amber-900/50 text-amber-400 border border-amber-800",
   sent: "bg-blue-900/50 text-blue-400 border border-blue-800",
-  draft: "bg-slate-800 text-slate-400 border border-slate-700",
 };
 
 const statusLabels = {
   overdue: "Overdue",
   partially_paid: "Partial",
   sent: "Sent",
-  draft: "Draft",
 };
 
 const StatusBadge = ({ status }) => (
@@ -180,6 +178,7 @@ const OutstandingInvoices = () => {
   const invoices = data?.invoices || [];
   const customerSummary = data?.customerSummary || [];
   const summary = data?.summary || {};
+  const agingBuckets = data?.agingBuckets || {};
 
   // Local customer-search filter (client-side)
   const filteredCustomerSummary = customerSearch
@@ -190,10 +189,10 @@ const OutstandingInvoices = () => {
     )
     : customerSummary;
 
-  // Group invoices by customer ID for expanding
+  // Group all filtered invoices by customer ID for expanding in Customer View
   const invoicesByCustomer = {};
-  for (const inv of invoices) {
-    const id = inv.customer?._id || "unknown";
+  for (const inv of data?.allInvoices || invoices) {
+    const id = inv.customer?._id?.toString() || "unknown";
     if (!invoicesByCustomer[id]) invoicesByCustomer[id] = [];
     invoicesByCustomer[id].push(inv);
   }
@@ -350,6 +349,46 @@ const OutstandingInvoices = () => {
         />
       </div>
 
+      {/* Accounts Receivable Aging */}
+      <div className="bg-slate-900 rounded-lg border border-slate-800 p-4">
+        <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-3">
+          Accounts Receivable Aging
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {[
+            { key: "current", label: "Current", color: "text-blue-400" },
+            { key: "days1to30", label: "1–30 Days", color: "text-amber-400" },
+            { key: "days31to60", label: "31–60 Days", color: "text-orange-400" },
+            { key: "days61to90", label: "61–90 Days", color: "text-red-400" },
+            { key: "days90Plus", label: "90+ Days", color: "text-red-500" },
+          ].map((b) => {
+            const bucket = agingBuckets[b.key] || { amount: 0, count: 0 };
+            const pct =
+              (summary.totalOutstanding || 0) > 0
+                ? ((bucket.amount / summary.totalOutstanding) * 100).toFixed(1)
+                : "0.0";
+            return (
+              <div
+                key={b.key}
+                className="bg-slate-950/60 border border-slate-800 rounded-lg p-3"
+              >
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{b.label}</span>
+                  <span>{pct}%</span>
+                </div>
+                <div className={`text-lg font-bold mt-1 ${b.color}`}>
+                  {formatCurrency(bucket.amount || 0, settings)}
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  {bucket.count || 0}{" "}
+                  {(bucket.count || 0) === 1 ? "invoice" : "invoices"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       {/* Filters */}
       <FilterBar showReset={hasActiveFilters()} onReset={clearFilters}>
         <div className="flex items-center gap-2">
@@ -365,7 +404,6 @@ const OutstandingInvoices = () => {
             <option value="overdue">Overdue</option>
             <option value="partially_paid">Partially Paid</option>
             <option value="sent">Sent</option>
-            <option value="draft">Draft</option>
           </select>
         </div>
 
@@ -498,13 +536,19 @@ const OutstandingInvoices = () => {
                       {formatDate(inv.dueDate, settings) || "-"}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-white">
-                      {formatCurrency(inv.total, settings)}
+                      {formatCurrency(inv.baseTotal ?? inv.total, settings)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right font-medium text-green-400">
-                      {formatCurrency(inv.amountPaid, settings)}
+                      {formatCurrency(
+                        inv.baseAmountPaid ?? inv.amountPaid,
+                        settings,
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-right font-bold text-red-400">
-                      {formatCurrency(inv.balanceDue, settings)}
+                      {formatCurrency(
+                        inv.baseBalanceDue ?? inv.balanceDue,
+                        settings,
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <StatusBadge status={inv.status} />
@@ -531,19 +575,13 @@ const OutstandingInvoices = () => {
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">Total Invoiced:</span>
                 <span className="font-semibold text-white">
-                  {formatCurrency(
-                    invoices.reduce((s, i) => s + i.total, 0),
-                    settings,
-                  )}
+                  {formatCurrency(summary.totalInvoiced || 0, settings)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-slate-500">Total Collected:</span>
                 <span className="font-semibold text-green-400">
-                  {formatCurrency(
-                    invoices.reduce((s, i) => s + i.amountPaid, 0),
-                    settings,
-                  )}
+                  {formatCurrency(summary.totalCollected || 0, settings)}
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -551,7 +589,7 @@ const OutstandingInvoices = () => {
                   Total Outstanding:
                 </span>
                 <span className="font-bold text-red-400 text-base">
-                  {formatCurrency(summary.totalOutstanding, settings)}
+                  {formatCurrency(summary.totalOutstanding || 0, settings)}
                 </span>
               </div>
             </div>
@@ -706,13 +744,22 @@ const OutstandingInvoices = () => {
                                   {formatDate(inv.dueDate, settings) || "-"}
                                 </td>
                                 <td className="py-2 text-right text-slate-200">
-                                  {formatCurrency(inv.total, settings)}
+                                  {formatCurrency(
+                                    inv.baseTotal ?? inv.total,
+                                    settings,
+                                  )}
                                 </td>
                                 <td className="py-2 text-right text-green-400">
-                                  {formatCurrency(inv.amountPaid, settings)}
+                                  {formatCurrency(
+                                    inv.baseAmountPaid ?? inv.amountPaid,
+                                    settings,
+                                  )}
                                 </td>
                                 <td className="py-2 text-right font-bold text-red-400">
-                                  {formatCurrency(inv.balanceDue, settings)}
+                                  {formatCurrency(
+                                    inv.baseBalanceDue ?? inv.balanceDue,
+                                    settings,
+                                  )}
                                 </td>
                                 <td className="py-2">
                                   <StatusBadge status={inv.status} />

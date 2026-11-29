@@ -566,14 +566,16 @@ const InvoiceView = () => {
               {formatCurrency(invoice.subtotal, effectiveSettings)}
             </span>
           </div>
-          <div className="flex justify-between w-64">
-            <span className="text-slate-600">
-              {getTaxDisplay(invoice, settings).lineLabel}:
-            </span>
-            <span className="text-slate-900">
-              {formatCurrency(invoice.tax || 0, effectiveSettings)}
-            </span>
-          </div>
+          {(Number(invoice.tax) || 0) > 0 && (
+            <div className="flex justify-between w-64">
+              <span className="text-slate-600">
+                {getTaxDisplay(invoice, settings).lineLabel}:
+              </span>
+              <span className="text-slate-900">
+                {formatCurrency(invoice.tax || 0, effectiveSettings)}
+              </span>
+            </div>
+          )}
           {invoice.discount > 0 && (
             <div className="flex justify-between w-64">
               <span className="text-slate-600">Discount:</span>

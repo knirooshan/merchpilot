@@ -50,6 +50,8 @@ const Expenses = () => {
   const [formData, setFormData] = useState({
     description: "",
     amount: "",
+    taxAmount: "",
+    supplierTaxNumber: "",
     category: "General",
     date: new Date().toISOString().split("T")[0],
     vendor: "",
@@ -127,6 +129,8 @@ const Expenses = () => {
     setFormData({
       description: "",
       amount: "",
+      taxAmount: "",
+      supplierTaxNumber: "",
       category: "General",
       date: new Date().toISOString().split("T")[0],
       vendor: "",
@@ -147,6 +151,8 @@ const Expenses = () => {
     setFormData({
       description: expense.description,
       amount: expense.amount,
+      taxAmount: expense.taxAmount || "",
+      supplierTaxNumber: expense.supplierTaxNumber || "",
       category: expense.category,
       date: expense.date.split("T")[0],
       vendor: expense.vendor?._id || "",
@@ -247,6 +253,7 @@ const Expenses = () => {
 
     const submissionData = {
       ...formData,
+      taxAmount: Number(formData.taxAmount) || 0,
       vendor: formData.vendor === "" ? null : formData.vendor,
     };
 
@@ -485,6 +492,39 @@ const Expenses = () => {
                     }
                     className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
                     required
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-1">
+                    Input VAT / Tax Included
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={formData.taxAmount}
+                    onChange={(e) =>
+                      setFormData({ ...formData, taxAmount: e.target.value })
+                    }
+                    className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-300 mb-1">
+                    Supplier TIN / VAT #
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Optional"
+                    value={formData.supplierTaxNumber}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        supplierTaxNumber: e.target.value,
+                      })
+                    }
+                    className="w-full bg-slate-950 border border-slate-600 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>
                 <div>

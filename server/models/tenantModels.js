@@ -1,4 +1,5 @@
 const ActivityLogSchema = require("./ActivityLog");
+const CounterSchema = require("./Counter");
 const CustomerSchema = require("./Customer");
 const EmailJobSchema = require("./EmailJob");
 const ExpenseSchema = require("./Expense");
@@ -40,6 +41,8 @@ const getTenantModels = (connection) => {
     ActivityLog:
       connection.models.ActivityLog ||
       connection.model("ActivityLog", ActivityLogSchema),
+    Counter:
+      connection.models.Counter || connection.model("Counter", CounterSchema),
     Customer:
       connection.models.Customer ||
       connection.model("Customer", CustomerSchema),

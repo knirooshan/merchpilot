@@ -140,7 +140,7 @@ const getExpenses = async (req, res) => {
       paginate === "true";
 
     // Build filter object
-    const filter = {};
+    const filter = { status: { $ne: "deleted" } };
 
     // Search in description, reference, notes, or vendor name
     if (search && search.trim()) {
@@ -212,12 +212,25 @@ const getExpenses = async (req, res) => {
 const createExpense = async (req, res) => {
   try {
     const { Expense } = getTenantModels(req.dbConnection);
-    const { description, amount, category, date, vendor, paymentMethod, reference, notes, attachmentUrl } =
-      req.body;
+    const {
+      description,
+      amount,
+      taxAmount,
+      supplierTaxNumber,
+      category,
+      date,
+      vendor,
+      paymentMethod,
+      reference,
+      notes,
+      attachmentUrl,
+    } = req.body;
 
     const expense = new Expense({
       description,
       amount,
+      taxAmount: Number(taxAmount) || 0,
+      supplierTaxNumber: supplierTaxNumber || "",
       category,
       date,
       vendor,
@@ -234,7 +247,7 @@ const createExpense = async (req, res) => {
   }
 };
 
-// @desc    Delete expense
+// @desc    Delete expense (soft delete)
 // @route   DELETE /api/expenses/:id
 // @access  Private
 const deleteExpense = async (req, res) => {
@@ -243,7 +256,8 @@ const deleteExpense = async (req, res) => {
     const expense = await Expense.findById(req.params.id);
 
     if (expense) {
-      await expense.deleteOne();
+      expense.status = "deleted";
+      await expense.save();
       res.json({ message: "Expense removed" });
     } else {
       res.status(404).json({ message: "Expense not found" });

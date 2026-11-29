@@ -4,46 +4,15 @@ const {
   parseEndOfDay,
   getTenantTimezone,
 } = require("../utils/dateUtils");
-
-// Generate IRD-compliant Tax Invoice Number: YYMMM_DEPT_SERIAL
-// e.g. 26JUL_BR01_1
-const generateTaxInvoiceNumber = async (Invoice, settings, invoiceDate) => {
-  const date = invoiceDate ? new Date(invoiceDate) : new Date();
-  const yy = date.getFullYear().toString().slice(-2);
-  const months = [
-    "JAN",
-    "FEB",
-    "MAR",
-    "APR",
-    "MAY",
-    "JUN",
-    "JUL",
-    "AUG",
-    "SEP",
-    "OCT",
-    "NOV",
-    "DEC",
-  ];
-  const mmm = months[date.getMonth()];
-  const dept = settings?.ird?.departmentCode || "BR01";
-
-  // Count invoices in the same month/year to get serial
-  const startOfMonth = new Date(date.getFullYear(), date.getMonth(), 1);
-  const endOfMonth = new Date(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    0,
-    23,
-    59,
-    59,
-  );
-  const countInMonth = await Invoice.countDocuments({
-    createdAt: { $gte: startOfMonth, $lte: endOfMonth },
-  });
-  const serial = countInMonth + 1;
-
-  return `${yy}${mmm}_${dept}_${serial}`;
-};
+const {
+  formatDateYMDInTimezone,
+  getSafeTimezone,
+} = require("../services/reportingService");
+const {
+  generateInvoiceNumber,
+  generateTaxInvoiceNumber,
+  generateCreditNoteNumber,
+} = require("../utils/sequenceUtils");
 
 // @desc    Get all invoices (with optional server-side search, filters, and pagination)
 // @route   GET /api/invoices
@@ -51,6 +20,22 @@ const generateTaxInvoiceNumber = async (Invoice, settings, invoiceDate) => {
 const getInvoices = async (req, res) => {
   try {
     const { Invoice, Customer } = getTenantModels(req.dbConnection);
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const startOfToday = parseStartOfDay(
+      formatDateYMDInTimezone(new Date(), timezone),
+      timezone,
+    );
+
+    // Auto-sync past-due finalized invoices to overdue status
+    await Invoice.updateMany(
+      {
+        status: { $in: ["sent", "partially_paid"] },
+        invoiceType: { $ne: "proforma" },
+        dueDate: { $lt: startOfToday },
+      },
+      { $set: { status: "overdue" } },
+    );
+
     const {
       search,
       status,
@@ -112,7 +97,6 @@ const getInvoices = async (req, res) => {
 
     // Filter by date range
     if (startDate || endDate) {
-      const timezone = await getTenantTimezone(req.dbConnection);
       filter.invoiceDate = {};
       if (startDate)
         filter.invoiceDate.$gte = parseStartOfDay(startDate, timezone);
@@ -176,9 +160,8 @@ const getInvoiceById = async (req, res) => {
 // @access  Private
 const createInvoice = async (req, res) => {
   try {
-    const { Invoice, Customer, Payment, Settings } = getTenantModels(
-      req.dbConnection,
-    );
+    const { Invoice, Customer, Payment, Settings, Counter, Product } =
+      getTenantModels(req.dbConnection);
 
     let {
       customer,
@@ -243,15 +226,30 @@ const createInvoice = async (req, res) => {
       }
     }
 
-    // Fetch settings to get IRD department code
+    // Fetch settings and timezone
     const settings = await Settings.findOne();
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const resolvedType = invoiceType || "tax";
+    const resolvedStatus = status || "draft";
 
-    // Generate IRD-compliant Tax Invoice Number
-    const taxInvoiceNumber = await generateTaxInvoiceNumber(
+    const invoiceNumber = await generateInvoiceNumber(
+      Counter,
       Invoice,
-      settings,
       invoiceDate,
+      timezone,
     );
+
+    // Only assign an IRD Tax Invoice Number to finalized non-proforma invoices
+    let taxInvoiceNumber = "";
+    if (resolvedType !== "proforma" && resolvedStatus !== "draft") {
+      taxInvoiceNumber = await generateTaxInvoiceNumber(
+        Counter,
+        Invoice,
+        settings,
+        invoiceDate,
+        timezone,
+      );
+    }
 
     // Default placeOfSupply from settings if not provided
     const resolvedPlaceOfSupply =
@@ -260,10 +258,33 @@ const createInvoice = async (req, res) => {
       settings?.address?.city ||
       "";
 
+    // Snapshot product costPrice (in base currency) on line items for COGS reporting
+    let resolvedItems = Array.isArray(items) ? items : [];
+    const productIds = resolvedItems
+      .map((it) => it.product)
+      .filter(Boolean);
+    if (productIds.length > 0) {
+      const products = await Product.find({ _id: { $in: productIds } })
+        .select("_id costPrice")
+        .lean();
+      const costMap = {};
+      for (const prod of products) {
+        costMap[prod._id.toString()] = Number(prod.costPrice) || 0;
+      }
+      resolvedItems = resolvedItems.map((it) => ({
+        ...it,
+        costPrice:
+          it.costPrice !== undefined && it.costPrice !== null
+            ? Number(it.costPrice) || 0
+            : costMap[it.product?.toString()] || 0,
+      }));
+    }
+
     const invoice = new Invoice({
+      invoiceNumber,
       customer,
       customerInfo,
-      items,
+      items: resolvedItems,
       subtotal,
       tax,
       discount,
@@ -276,14 +297,14 @@ const createInvoice = async (req, res) => {
       dueDate,
       deliveryDate,
       paymentMethod,
-      status: status || "draft",
+      status: resolvedStatus,
       reference,
       taxInvoiceNumber,
       placeOfSupply: resolvedPlaceOfSupply,
       currency: currency?.code ? currency : undefined,
       exchangeRate:
         currency?.code && exchangeRate?.rate ? exchangeRate : undefined,
-      invoiceType: invoiceType || "tax",
+      invoiceType: resolvedType,
     });
 
     const createdInvoice = await invoice.save();
@@ -294,8 +315,9 @@ const createInvoice = async (req, res) => {
         invoice: createdInvoice._id,
         customer: customer,
         amount: total,
-        method: paymentMethod || "cash",
-        paymentDate: invoiceDate || new Date(),
+        method: paymentMethod || "Cash",
+        source: "Invoice",
+        date: invoiceDate || new Date(),
         notes: "Payment recorded upon invoice creation",
       });
 
@@ -307,6 +329,15 @@ const createInvoice = async (req, res) => {
       createdInvoice.payments = [payment._id];
       if (createdInvoice.invoiceType === "proforma") {
         createdInvoice.invoiceType = "tax";
+      }
+      if (!createdInvoice.taxInvoiceNumber) {
+        createdInvoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+          Counter,
+          Invoice,
+          settings,
+          invoiceDate,
+          timezone,
+        );
       }
       await createdInvoice.save();
     }
@@ -322,16 +353,69 @@ const createInvoice = async (req, res) => {
 // @access  Private
 const updateInvoiceStatus = async (req, res) => {
   try {
-    const { Invoice } = getTenantModels(req.dbConnection);
+    const { Invoice, Payment, Settings, Counter } = getTenantModels(
+      req.dbConnection,
+    );
     const { status } = req.body;
     const invoice = await Invoice.findById(req.params.id);
 
     if (invoice) {
-      invoice.status = status;
-      // Keep amountPaid/balanceDue consistent when manually marking as paid
       if (status === "paid") {
+        const remaining = Math.max(
+          0,
+          (invoice.total || 0) - (invoice.amountPaid || 0),
+        );
+        if (remaining > 0) {
+          const payment = new Payment({
+            invoice: invoice._id,
+            customer: invoice.customer,
+            amount: remaining,
+            method: invoice.paymentMethod || "Cash",
+            source: "Invoice",
+            date: new Date(),
+            notes: "Payment recorded upon marking invoice as paid",
+          });
+          await payment.save();
+          if (!Array.isArray(invoice.payments)) invoice.payments = [];
+          invoice.payments.push(payment._id);
+        }
         invoice.amountPaid = invoice.total;
+        if (invoice.invoiceType === "proforma") {
+          invoice.invoiceType = "tax";
+        }
+      } else if (status === "cancelled") {
+        await Payment.updateMany(
+          { invoice: invoice._id, status: "active" },
+          { status: "deleted" },
+        );
+        invoice.amountPaid = 0;
+      } else if (status === "refunded") {
+        await Payment.updateMany(
+          { invoice: invoice._id, status: "active" },
+          { status: "refunded" },
+        );
       }
+
+      invoice.status = status;
+
+      if (
+        invoice.status !== "draft" &&
+        invoice.invoiceType !== "proforma" &&
+        !invoice.taxInvoiceNumber
+      ) {
+        const [settings, timezone] = await Promise.all([
+          Settings.findOne(),
+          getTenantTimezone(req.dbConnection),
+        ]);
+        invoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+          Counter,
+          Invoice,
+          settings,
+          invoice.invoiceDate,
+          getSafeTimezone(timezone),
+        );
+      }
+
       const updatedInvoice = await invoice.save();
       res.json(updatedInvoice);
     } else {
@@ -370,11 +454,33 @@ const writeOffInvoice = async (req, res) => {
 // @access Private
 const updateInvoice = async (req, res) => {
   try {
-    const { Invoice } = getTenantModels(req.dbConnection);
+    const { Invoice, Settings, Counter } = getTenantModels(req.dbConnection);
     const invoice = await Invoice.findById(req.params.id);
 
     if (invoice) {
       const { editReason, editedBy, ...updateData } = req.body;
+
+      // Guard finalized tax invoices against silent financial edits
+      const isFinalizedTaxInvoice =
+        invoice.invoiceType !== "proforma" &&
+        ["sent", "partially_paid", "paid", "overdue"].includes(invoice.status);
+      const financialFields = [
+        "items",
+        "subtotal",
+        "tax",
+        "total",
+        "discount",
+        "deliveryCharge",
+      ];
+      const modifiesFinancials = financialFields.some(
+        (field) => updateData[field] !== undefined,
+      );
+      if (isFinalizedTaxInvoice && modifiesFinancials && !editReason?.trim()) {
+        return res.status(400).json({
+          message:
+            "An audit reason is required to modify a finalized tax invoice. Consider issuing a Credit Note instead.",
+        });
+      }
 
       // Add to edit history if edit reason provided
       if (editReason) {
@@ -393,6 +499,24 @@ const updateInvoice = async (req, res) => {
       if (!invoice.currency?.code) {
         invoice.currency = undefined;
         invoice.exchangeRate = undefined;
+      }
+
+      if (
+        invoice.status !== "draft" &&
+        invoice.invoiceType !== "proforma" &&
+        !invoice.taxInvoiceNumber
+      ) {
+        const [settings, timezone] = await Promise.all([
+          Settings.findOne(),
+          getTenantTimezone(req.dbConnection),
+        ]);
+        invoice.taxInvoiceNumber = await generateTaxInvoiceNumber(
+          Counter,
+          Invoice,
+          settings,
+          invoice.invoiceDate,
+          getSafeTimezone(timezone),
+        );
       }
 
       const updatedInvoice = await invoice.save();
@@ -433,6 +557,112 @@ const deleteInvoice = async (req, res) => {
   }
 };
 
+// @desc    Issue a Credit Note against a finalized invoice
+// @route   POST /api/invoices/:id/credit-note
+// @access  Private
+const createCreditNote = async (req, res) => {
+  try {
+    const { Invoice, Counter } = getTenantModels(req.dbConnection);
+    const original = await Invoice.findById(req.params.id);
+
+    if (!original) {
+      return res.status(404).json({ message: "Original invoice not found" });
+    }
+    if (
+      original.status === "draft" ||
+      original.status === "deleted" ||
+      original.status === "cancelled" ||
+      original.invoiceType === "proforma" ||
+      original.invoiceType === "credit_note"
+    ) {
+      return res.status(400).json({
+        message:
+          "Credit notes can only be issued against finalized tax invoices.",
+      });
+    }
+
+    const { items, subtotal, tax, discount, deliveryCharge, total, reason } =
+      req.body;
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const creditDate = new Date();
+    const creditNoteNumber = await generateCreditNoteNumber(
+      Counter,
+      Invoice,
+      creditDate,
+      timezone,
+    );
+
+    const cnSubtotal =
+      subtotal !== undefined ? Number(subtotal) : original.subtotal || 0;
+    const cnTax = tax !== undefined ? Number(tax) : original.tax || 0;
+    const cnDiscount =
+      discount !== undefined ? Number(discount) : original.discount || 0;
+    const cnDelivery =
+      deliveryCharge !== undefined
+        ? Number(deliveryCharge)
+        : original.deliveryCharge || 0;
+    const cnTotal =
+      total !== undefined ? Number(total) : original.total || 0;
+
+    if (cnTotal <= 0 || cnTotal > (original.total || 0)) {
+      return res.status(400).json({
+        message:
+          "Credit note total must be greater than 0 and cannot exceed the original invoice total.",
+      });
+    }
+
+    const creditNote = new Invoice({
+      invoiceNumber: creditNoteNumber,
+      invoiceType: "credit_note",
+      creditedInvoice: original._id,
+      creditReason: reason || `Credit note for ${original.invoiceNumber}`,
+      customer: original.customer,
+      customerInfo: original.customerInfo,
+      placeOfSupply: original.placeOfSupply,
+      items: Array.isArray(items) && items.length > 0 ? items : original.items,
+      subtotal: cnSubtotal,
+      tax: cnTax,
+      taxRate: original.taxRate || 0,
+      discount: cnDiscount,
+      deliveryCharge: cnDelivery,
+      total: cnTotal,
+      amountPaid: cnTotal,
+      balanceDue: 0,
+      status: "paid",
+      invoiceDate: creditDate,
+      currency: original.currency?.code ? original.currency : undefined,
+      exchangeRate: original.exchangeRate?.rate
+        ? original.exchangeRate
+        : undefined,
+      notes: reason || `Credit Note against ${original.invoiceNumber}`,
+    });
+
+    const savedCreditNote = await creditNote.save();
+
+    // Reduce outstanding balance on the original invoice cleanly
+    const currentPaid = original.amountPaid || 0;
+    if (cnTotal >= (original.total || 0) && currentPaid === 0) {
+      original.status = "refunded";
+      original.balanceDue = 0;
+    } else {
+      original.amountPaid = Math.min(original.total, currentPaid + cnTotal);
+      if (original.amountPaid >= original.total) {
+        original.status = "paid";
+      }
+    }
+    original.editHistory.push({
+      editedAt: new Date(),
+      editedBy: req.user?.name || "User",
+      reason: `Issued Credit Note ${creditNoteNumber}${reason ? `: ${reason}` : ""}`,
+    });
+    await original.save();
+
+    res.status(201).json(savedCreditNote);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
 module.exports = {
   getInvoices,
   getInvoiceById,
@@ -440,5 +670,6 @@ module.exports = {
   updateInvoice,
   updateInvoiceStatus,
   writeOffInvoice,
+  createCreditNote,
   deleteInvoice,
 };
