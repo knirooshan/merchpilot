@@ -79,8 +79,9 @@ const POS = () => {
       0
     );
     const taxRate = settings?.tax?.rate || 0;
-    const tax = subtotal * (taxRate / 100);
-    const total = subtotal + tax - discount;
+    const taxableBase = Math.max(0, subtotal - (Number(discount) || 0));
+    const tax = taxableBase * (taxRate / 100);
+    const total = taxableBase + tax;
     return { subtotal, tax, total };
   };
 
