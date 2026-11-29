@@ -8,20 +8,53 @@ export const formatCurrency = (amount, settings) => {
   const numAmount = Number(amount);
   if (isNaN(numAmount)) return `$0.00`;
 
+  const isNegative = numAmount < 0;
+  const sign = isNegative ? "-" : "";
+  const formattedAmount = addThousandSeparators(Math.abs(numAmount).toFixed(2));
+
   if (!settings?.currency) {
     // Fallback to USD if no settings
-    return `$${addThousandSeparators(numAmount.toFixed(2))}`;
+    return `${sign}$${formattedAmount}`;
   }
 
   const { symbol, position } = settings.currency;
-  const formattedAmount = addThousandSeparators(numAmount.toFixed(2));
 
   if (position === "after") {
-    return `${formattedAmount}${symbol}`;
+    return `${sign}${formattedAmount}${symbol}`;
   }
 
   // Default: before
-  return `${symbol}${formattedAmount}`;
+  return `${sign}${symbol}${formattedAmount}`;
+};
+
+/**
+ * Format currency compactly for chart Y-axis ticks (e.g., $1.2M, $45k, -$500)
+ * @param {number} amount
+ * @param {object} settings
+ * @returns {string}
+ */
+export const formatCompactCurrency = (amount, settings) => {
+  const numAmount = Number(amount);
+  if (isNaN(numAmount)) return "";
+
+  const sign = numAmount < 0 ? "-" : "";
+  const abs = Math.abs(numAmount);
+  let compact;
+  if (abs >= 1_000_000_000) {
+    compact = `${(abs / 1_000_000_000).toFixed(1).replace(/\.0$/, "")}B`;
+  } else if (abs >= 1_000_000) {
+    compact = `${(abs / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  } else if (abs >= 1_000) {
+    compact = `${(abs / 1_000).toFixed(1).replace(/\.0$/, "")}k`;
+  } else {
+    compact = abs.toFixed(0);
+  }
+
+  const symbol = settings?.currency?.symbol || "$";
+  const position = settings?.currency?.position || "before";
+  return position === "after"
+    ? `${sign}${compact}${symbol}`
+    : `${sign}${symbol}${compact}`;
 };
 
 /**
