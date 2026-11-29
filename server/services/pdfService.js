@@ -161,19 +161,22 @@ const addThousandSeparators = (numStr) => {
 
 // Helper to format currency
 const formatCurrency = (amount, settings) => {
+  const num = parseFloat(amount || 0);
+  const safeNum = Number.isFinite(num) ? num : 0;
+  const isNegative = safeNum < 0;
+  const formattedAmount = addThousandSeparators(Math.abs(safeNum).toFixed(2));
+  const sign = isNegative ? "-" : "";
+
   if (!settings?.currency) {
-    return `$${addThousandSeparators(parseFloat(amount || 0).toFixed(2))}`;
+    return `${sign}$${formattedAmount}`;
   }
 
   const { symbol, position } = settings.currency;
-  const formattedAmount = addThousandSeparators(
-    parseFloat(amount || 0).toFixed(2),
-  );
 
   if (position === "before") {
-    return `${symbol}${formattedAmount}`;
+    return `${sign}${symbol}${formattedAmount}`;
   } else {
-    return `${formattedAmount}${symbol}`;
+    return `${sign}${formattedAmount}${symbol}`;
   }
 };
 
@@ -1708,58 +1711,94 @@ const generateSalesReportPDF = (
         .fillColor("#111827")
         .fontSize(14)
         .font("Helvetica-Bold")
-        .text("Sales Summary", 50, 230);
+        .text("Sales Summary (Accrual Basis)", 50, 230);
 
-      doc.rect(50, 255, 500, 60).fill("#F9FAFB");
-      doc
-        .fillColor("#4B5563")
-        .fontSize(10)
-        .font("Helvetica")
-        .text("TOTAL SALES VOLUME", 65, 270);
-      doc
-        .fillColor("#4F46E5")
-        .fontSize(18)
-        .font("Helvetica-Bold")
-        .text(formatCurrency(stats.totalSales, settings), 65, 285);
+      const netSalesVal = stats.netSales ?? stats.totalSales ?? 0;
+      const taxVal = stats.taxCollected ?? 0;
+      const grossSalesVal = stats.grossSales ?? netSalesVal + taxVal;
+      const cashVal = stats.cashCollected ?? 0;
+
+      const summaryCards = [
+        { label: "NET SALES (EXCL. TAX)", val: netSalesVal, color: "#4F46E5", x: 50 },
+        { label: "TAX COLLECTED", val: taxVal, color: "#D97706", x: 176 },
+        { label: "GROSS SALES (INCL. TAX)", val: grossSalesVal, color: "#111827", x: 302 },
+        { label: "CASH COLLECTED", val: cashVal, color: "#059669", x: 428 },
+      ];
+
+      summaryCards.forEach((card) => {
+        doc.rect(card.x, 252, 122, 56).fill("#F9FAFB");
+        doc
+          .fillColor("#4B5563")
+          .fontSize(7)
+          .font("Helvetica")
+          .text(card.label, card.x + 8, 263, { width: 106 });
+        doc
+          .fillColor(card.color)
+          .fontSize(11)
+          .font("Helvetica-Bold")
+          .text(formatCurrency(card.val, settings), card.x + 8, 280, {
+            width: 106,
+          });
+      });
 
       // Detailed Table
       doc
         .fillColor("#111827")
         .fontSize(14)
         .font("Helvetica-Bold")
-        .text("Sales Breakdown", 50, 340);
+        .text("Sales Breakdown", 50, 330);
 
-      let y = 365;
+      let y = 355;
       doc
         .rect(50, y, 500, 25)
         .fill("#F3F4F6")
         .fillColor("#4B5563")
-        .fontSize(9)
+        .fontSize(8)
         .font("Helvetica-Bold")
-        .text("PERIOD", 60, y + 8)
-        .text("SALES AMOUNT", 400, y + 8, { width: 140, align: "right" });
+        .text("PERIOD", 58, y + 8)
+        .text("NET SALES", 190, y + 8, { width: 85, align: "right" })
+        .text("TAX", 280, y + 8, { width: 70, align: "right" })
+        .text("GROSS SALES", 355, y + 8, { width: 90, align: "right" })
+        .text("CASH COLLECTED", 450, y + 8, { width: 92, align: "right" });
 
       y += 25;
 
-      doc.font("Helvetica").fontSize(9);
+      doc.font("Helvetica").fontSize(8);
       reportData.forEach((item, index) => {
         if (y > 750) {
           doc.addPage();
           y = 50;
         }
         const bgColor = index % 2 === 0 ? "#FFFFFF" : "#F9FAFB";
+        const itemNet = item.netSales ?? item.sales ?? 0;
+        const itemTax = item.taxCollected ?? 0;
+        const itemGross = item.grossSales ?? itemNet + itemTax;
+        const itemCash = item.cashCollected ?? 0;
+
         doc.rect(50, y, 500, 20).fill(bgColor);
         doc
           .fillColor("#111827")
-          .text(item.name, 60, y + 6)
-          .text(formatCurrency(item.sales, settings), 400, y + 6, {
-            width: 140,
+          .text(item.name, 58, y + 6)
+          .text(formatCurrency(itemNet, settings), 190, y + 6, {
+            width: 85,
+            align: "right",
+          })
+          .text(formatCurrency(itemTax, settings), 280, y + 6, {
+            width: 70,
+            align: "right",
+          })
+          .text(formatCurrency(itemGross, settings), 355, y + 6, {
+            width: 90,
+            align: "right",
+          })
+          .text(formatCurrency(itemCash, settings), 450, y + 6, {
+            width: 92,
             align: "right",
           });
         y += 20;
       });
 
-      // Detailed Sales List
+      // Detailed Sales List (Invoices)
       y += 30;
       if (y > 700) {
         doc.addPage();
@@ -1770,44 +1809,60 @@ const generateSalesReportPDF = (
         .fillColor("#111827")
         .fontSize(14)
         .font("Helvetica-Bold")
-        .text("Detailed Sales List", 50, y);
+        .text("Sales Invoices", 50, y);
       y += 25;
 
       doc
         .rect(50, y, 500, 25)
         .fill("#F3F4F6")
         .fillColor("#4B5563")
-        .fontSize(9)
+        .fontSize(8)
         .font("Helvetica-Bold")
-        .text("DATE", 60, y + 8)
-        .text("INVOICE #", 120, y + 8)
-        .text("CUSTOMER", 200, y + 8)
-        .text("METHOD", 350, y + 8)
-        .text("AMOUNT", 450, y + 8, { width: 90, align: "right" });
+        .text("DATE", 58, y + 8)
+        .text("INVOICE #", 112, y + 8)
+        .text("CUSTOMER", 185, y + 8)
+        .text("STATUS", 295, y + 8)
+        .text("NET", 355, y + 8, { width: 60, align: "right" })
+        .text("TAX", 420, y + 8, { width: 55, align: "right" })
+        .text("TOTAL", 480, y + 8, { width: 62, align: "right" });
       y += 25;
 
       doc.font("Helvetica").fontSize(8);
-      salesList.forEach((s, index) => {
+      salesList.forEach((inv) => {
         if (y > 750) {
           doc.addPage();
           y = 50;
         }
-        doc.fillColor("#111827").text(formatDate(s.date, settings), 60, y + 6);
-        doc.text(s.invoice?.invoiceNumber || "N/A", 120, y + 6);
-        doc.text(
-          s.customer?.firstName
-            ? `${s.customer.firstName} ${s.customer.lastName || ""}`
-            : "N/A",
-          200,
-          y + 6,
-          { width: 140 },
-        );
-        doc.text(s.method || "N/A", 350, y + 6);
-        doc.text(formatCurrency(s.amount, settings), 450, y + 6, {
-          width: 90,
-          align: "right",
-        });
-        y += 15;
+        const custName = inv.customer
+          ? `${inv.customer.firstName || ""} ${inv.customer.lastName || ""}`.trim() ||
+            inv.customer.billing?.company ||
+            "N/A"
+          : inv.customerInfo?.company ||
+            `${inv.customerInfo?.firstName || ""} ${inv.customerInfo?.lastName || ""}`.trim() ||
+            "N/A";
+        const netAmt = inv.baseNetSales ?? (inv.total || 0) - (inv.tax || 0);
+        const taxAmt = inv.baseTax ?? inv.tax ?? 0;
+        const totalAmt = inv.baseTotal ?? inv.total ?? 0;
+
+        doc
+          .fillColor("#111827")
+          .text(formatDate(inv.invoiceDate || inv.date, settings), 58, y + 6)
+          .text(inv.invoiceNumber || "N/A", 112, y + 6, { width: 70 })
+          .text(custName, 185, y + 6, { width: 105 })
+          .text((inv.status || "").replace(/_/g, " "), 295, y + 6, { width: 58 })
+          .text(formatCurrency(netAmt, settings), 355, y + 6, {
+            width: 60,
+            align: "right",
+          })
+          .text(formatCurrency(taxAmt, settings), 420, y + 6, {
+            width: 55,
+            align: "right",
+          })
+          .text(formatCurrency(totalAmt, settings), 480, y + 6, {
+            width: 62,
+            align: "right",
+          });
+        y += 16;
       });
 
       // Product Breakdown
@@ -2105,19 +2160,29 @@ const generateOutstandingReportPDF = (
               width: 60,
             },
           )
-          .text(formatCurrency(inv.total, settings), 285, y + 6, {
+          .text(formatCurrency(inv.baseTotal ?? inv.total, settings), 285, y + 6, {
             width: 65,
             align: "right",
           })
-          .text(formatCurrency(inv.amountPaid || 0, settings), 355, y + 6, {
-            width: 65,
-            align: "right",
-          })
+          .text(
+            formatCurrency(inv.baseAmountPaid ?? inv.amountPaid ?? 0, settings),
+            355,
+            y + 6,
+            {
+              width: 65,
+              align: "right",
+            },
+          )
           .fillColor("#DC2626")
-          .text(formatCurrency(inv.balanceDue, settings), 425, y + 6, {
-            width: 65,
-            align: "right",
-          })
+          .text(
+            formatCurrency(inv.baseBalanceDue ?? inv.balanceDue, settings),
+            425,
+            y + 6,
+            {
+              width: 65,
+              align: "right",
+            },
+          )
           .fillColor("#111827")
           .text(inv.daysOverdue > 0 ? `${inv.daysOverdue}d` : "-", 495, y + 6, {
             width: 50,
@@ -2344,31 +2409,68 @@ const generateProfitLossReportPDF = (
         );
 
       // Summary Cards
+      const netRevenue = stats.netSales ?? stats.totalSales ?? 0;
+      const totalExp = stats.totalExpenses ?? 0;
+      const badDebt = stats.badDebt ?? 0;
+      const netProfitVal = stats.netProfit ?? netRevenue - totalExp - badDebt;
+      const cashCollectedVal = stats.cashCollected ?? 0;
+      const netCashFlowVal = stats.netCashFlow ?? cashCollectedVal - totalExp;
+
       doc.rect(50, 230, 160, 60).fill("#F9FAFB");
-      doc.fillColor("#4B5563").fontSize(8).text("TOTAL SALES", 60, 245);
+      doc
+        .fillColor("#4B5563")
+        .fontSize(8)
+        .text("NET REVENUE (EXCL. TAX)", 60, 243);
       doc
         .fillColor("#111827")
         .fontSize(12)
         .font("Helvetica-Bold")
-        .text(formatCurrency(stats.totalSales, settings), 60, 260);
+        .text(formatCurrency(netRevenue, settings), 60, 260);
 
       doc.rect(220, 230, 160, 60).fill("#F9FAFB");
-      doc.fillColor("#4B5563").fontSize(8).text("TOTAL EXPENSES", 230, 245);
+      doc
+        .fillColor("#4B5563")
+        .fontSize(8)
+        .text("OPERATING EXPENSES", 230, 243);
       doc
         .fillColor("#EF4444")
         .fontSize(12)
         .font("Helvetica-Bold")
-        .text(formatCurrency(stats.totalExpenses, settings), 230, 260);
+        .text(formatCurrency(totalExp, settings), 230, 260);
+      if (badDebt > 0) {
+        doc
+          .fillColor("#6B7280")
+          .fontSize(7)
+          .font("Helvetica")
+          .text(`+ Bad Debt: ${formatCurrency(badDebt, settings)}`, 230, 276);
+      }
 
       doc.rect(390, 230, 160, 60).fill("#F9FAFB");
-      doc.fillColor("#4B5563").fontSize(8).text("NET PROFIT", 400, 245);
       doc
-        .fillColor(stats.netProfit >= 0 ? "#10B981" : "#EF4444")
+        .fillColor("#4B5563")
+        .fontSize(8)
+        .font("Helvetica")
+        .text("NET PROFIT (ACCRUAL)", 400, 243);
+      doc
+        .fillColor(netProfitVal >= 0 ? "#10B981" : "#EF4444")
         .fontSize(12)
         .font("Helvetica-Bold")
-        .text(formatCurrency(stats.netProfit, settings), 400, 260);
+        .text(formatCurrency(netProfitVal, settings), 400, 260);
 
-      let y = 310;
+      // Cash flow & Tax reconciliation bar
+      doc.rect(50, 298, 500, 24).fill("#F3F4F6");
+      doc
+        .fillColor("#4B5563")
+        .fontSize(8)
+        .font("Helvetica")
+        .text(
+          `Cash Flow Reference  |  Cash Collected: ${formatCurrency(cashCollectedVal, settings)}   •   Net Cash Flow: ${formatCurrency(netCashFlowVal, settings)}   •   Tax Collected (Liability): ${formatCurrency(stats.taxCollected || 0, settings)}`,
+          60,
+          306,
+          { width: 480 },
+        );
+
+      let y = 338;
 
       // 1. Payments List
       doc
@@ -2406,10 +2508,15 @@ const generateProfitLossReportPDF = (
           { width: 140 },
         );
         doc.text(p.method || "N/A", 350, y + 6);
-        doc.text(formatCurrency(p.amount, settings), 450, y + 6, {
-          width: 90,
-          align: "right",
-        });
+        doc.text(
+          formatCurrency(p.baseAmount ?? p.amount, settings),
+          450,
+          y + 6,
+          {
+            width: 90,
+            align: "right",
+          },
+        );
         y += 15;
       });
 
