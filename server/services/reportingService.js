@@ -308,11 +308,12 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
       },
     ]),
     Expense.aggregate([
-      { $match: dateFilter },
+      { $match: { status: { $ne: "deleted" }, ...dateFilter } },
       {
         $group: {
           _id: null,
-          totalExpenses: { $sum: { $ifNull: ["$amount", 0] } },
+          grossExpenses: { $sum: { $ifNull: ["$amount", 0] } },
+          inputTax: { $sum: { $ifNull: ["$taxAmount", 0] } },
         },
       },
     ]),
@@ -325,20 +326,25 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
   const badDebt = inv.badDebt || 0;
   const orderCount = inv.orderCount || 0;
   const cashCollected = paymentStats[0]?.cashCollected || 0;
-  const totalExpenses = expenseStats[0]?.totalExpenses || 0;
+  const grossExpenses = expenseStats[0]?.grossExpenses || 0;
+  const inputTax = expenseStats[0]?.inputTax || 0;
+  const totalExpenses = grossExpenses - inputTax;
 
   return {
     grossSales,
     netSales,
     totalSales: netSales,
     taxCollected,
+    inputTax,
+    netTaxPayable: taxCollected - inputTax,
     badDebt,
     orderCount,
     averageOrderValue: orderCount > 0 ? netSales / orderCount : 0,
     cashCollected,
+    grossExpenses,
     totalExpenses,
     netProfit: netSales - totalExpenses - badDebt,
-    netCashFlow: cashCollected - totalExpenses,
+    netCashFlow: cashCollected - grossExpenses,
   };
 }
 
@@ -449,13 +455,14 @@ async function getSalesTimeSeries({
       { $sort: { _id: 1 } },
     ]),
     Expense.aggregate([
-      { $match: dateFilter },
+      { $match: { status: { $ne: "deleted" }, ...dateFilter } },
       {
         $group: {
           _id: {
             $dateToString: { format: dateFormat, date: "$date", timezone: tz },
           },
-          expenses: { $sum: { $ifNull: ["$amount", 0] } },
+          grossExpenses: { $sum: { $ifNull: ["$amount", 0] } },
+          inputTax: { $sum: { $ifNull: ["$taxAmount", 0] } },
         },
       },
       { $sort: { _id: 1 } },
@@ -474,6 +481,8 @@ async function getSalesTimeSeries({
         badDebt: 0,
         orderCount: 0,
         cashCollected: 0,
+        grossExpenses: 0,
+        inputTax: 0,
         expenses: 0,
       };
     }
@@ -500,7 +509,9 @@ async function getSalesTimeSeries({
   for (const item of expenseBuckets) {
     if (!item._id) continue;
     const b = ensureBucket(item._id);
-    b.expenses = item.expenses || 0;
+    b.grossExpenses = item.grossExpenses || 0;
+    b.inputTax = item.inputTax || 0;
+    b.expenses = (item.grossExpenses || 0) - (item.inputTax || 0);
   }
 
   return Object.values(merged)
@@ -508,7 +519,7 @@ async function getSalesTimeSeries({
     .map((item) => ({
       ...item,
       profit: item.netSales - item.expenses - item.badDebt,
-      cashFlow: item.cashCollected - item.expenses,
+      cashFlow: item.cashCollected - item.grossExpenses,
     }));
 }
 
@@ -612,7 +623,9 @@ async function getPaymentsList({ dbConnection, start, end, baseCurrencyCode }) {
 async function getExpensesList({ dbConnection, start, end }) {
   const { Expense } = getTenantModels(dbConnection);
   const dateFilter = buildDateFieldFilter(start, end, "date");
-  return Expense.find(dateFilter).sort({ date: -1 }).lean();
+  return Expense.find({ status: { $ne: "deleted" }, ...dateFilter })
+    .sort({ date: -1 })
+    .lean();
 }
 
 /**
