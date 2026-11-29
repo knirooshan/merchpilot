@@ -11,6 +11,7 @@ const {
   getPaymentsList,
   getExpensesList,
   getOutstandingReport,
+  getTaxReport,
 } = require("../services/reportingService");
 
 // @desc    Get Dashboard Stats (Reports Summary)
@@ -185,9 +186,31 @@ const getOutstandingSummary = async (req, res) => {
   }
 };
 
+// @desc    Get IRD VAT / Tax Summary Report
+// @route   GET /api/reports/tax
+// @access  Private
+const getTaxSummaryReport = async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query;
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const { start, end } = resolveDateRange(startDate, endDate, timezone);
+
+    const result = await getTaxReport({
+      dbConnection: req.dbConnection,
+      start,
+      end,
+    });
+
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   getDashboardStats,
   getSalesReport,
   getProfitLossReport,
   getOutstandingSummary,
+  getTaxSummaryReport,
 };

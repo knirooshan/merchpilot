@@ -937,6 +937,89 @@ async function getOutstandingReport({
   };
 }
 
+/**
+ * Build the IRD-ready VAT / Tax Summary report (Output VAT vs Input VAT and Tax Invoice Register).
+ */
+async function getTaxReport({ dbConnection, start, end, baseCurrencyCode }) {
+  const baseCode = baseCurrencyCode || (await getBaseCurrencyCode(dbConnection));
+  const [invoices, expenses] = await Promise.all([
+    getSalesInvoicesList({ dbConnection, start, end, baseCurrencyCode: baseCode }),
+    getExpensesList({ dbConnection, start, end }),
+  ]);
+
+  let taxableSales = 0;
+  let nonTaxableSales = 0;
+  let outputTax = 0;
+  let creditNoteTax = 0;
+  let taxInvoiceCount = 0;
+  let creditNoteCount = 0;
+
+  const taxInvoices = invoices.map((inv) => {
+    const netSales = inv.baseNetSales || 0;
+    const tax = inv.baseTax || 0;
+    const total = inv.baseTotal || 0;
+    const isCreditNote = inv.invoiceType === "credit_note";
+
+    if ((inv.tax || 0) > 0) {
+      taxableSales += netSales;
+    } else {
+      nonTaxableSales += netSales;
+    }
+    outputTax += tax;
+
+    if (isCreditNote) {
+      creditNoteCount += 1;
+      creditNoteTax += Math.abs(tax);
+    } else {
+      taxInvoiceCount += 1;
+    }
+
+    const customerName = inv.customer
+      ? `${inv.customer.firstName || ""} ${inv.customer.lastName || ""}`.trim() ||
+        inv.customer.billing?.company ||
+        inv.customerInfo?.company ||
+        "N/A"
+      : inv.customerInfo?.company ||
+        `${inv.customerInfo?.firstName || ""} ${inv.customerInfo?.lastName || ""}`.trim() ||
+        "N/A";
+
+    return {
+      _id: inv._id,
+      invoiceDate: inv.invoiceDate,
+      invoiceNumber: inv.invoiceNumber,
+      taxInvoiceNumber: inv.taxInvoiceNumber || "",
+      invoiceType: inv.invoiceType || "tax",
+      status: inv.status,
+      customerName,
+      customerTin: inv.customerInfo?.taxNumber || "",
+      placeOfSupply: inv.placeOfSupply || "",
+      netSales,
+      tax,
+      total,
+    };
+  });
+
+  const inputTax = expenses.reduce(
+    (sum, e) => sum + (Number(e.taxAmount) || 0),
+    0,
+  );
+
+  return {
+    summary: {
+      taxableSales,
+      nonTaxableSales,
+      totalNetSales: taxableSales + nonTaxableSales,
+      outputTax,
+      creditNoteTax,
+      inputTax,
+      netTaxPayable: outputTax - inputTax,
+      taxInvoiceCount,
+      creditNoteCount,
+    },
+    taxInvoices,
+  };
+}
+
 module.exports = {
   VALID_SALES_STATUSES,
   OUTSTANDING_STATUSES,
@@ -958,4 +1041,5 @@ module.exports = {
   getPaymentsList,
   getExpensesList,
   getOutstandingReport,
+  getTaxReport,
 };

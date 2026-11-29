@@ -56,6 +56,13 @@ const getPresetRange = (preset) => {
         startDate: formatYMDLocal(new Date(y, 0, 1)),
         endDate: formatYMDLocal(now),
       };
+    case "sl_fy": {
+      const fyStartYear = m >= 3 ? y : y - 1;
+      return {
+        startDate: formatYMDLocal(new Date(fyStartYear, 3, 1)),
+        endDate: formatYMDLocal(now),
+      };
+    }
     case "all":
     default:
       return { startDate: "", endDate: "" };
@@ -176,13 +183,49 @@ const Reports = () => {
     placeholderData: (previousData) => previousData,
   });
 
-  const loading = activeTab === "sales" ? loadingSales : loadingProfitLoss;
+  const {
+    data: taxResult,
+    isLoading: loadingTax,
+    isFetching: isFetchingTax,
+  } = useQuery({
+    queryKey: ["reportsTax", dateRange.startDate, dateRange.endDate],
+    queryFn: async () => {
+      const res = await apiClient.get(ENDPOINTS.REPORTS_TAX, {
+        params: {
+          startDate: dateRange.startDate || undefined,
+          endDate: dateRange.endDate || undefined,
+        },
+      });
+      return {
+        taxData: res.data,
+        stats: res.data?.summary || {},
+      };
+    },
+    enabled: activeTab === "tax",
+    placeholderData: (previousData) => previousData,
+  });
+
+  const loading =
+    activeTab === "sales"
+      ? loadingSales
+      : activeTab === "profit-loss"
+        ? loadingProfitLoss
+        : loadingTax;
   const isFetching =
-    activeTab === "sales" ? isFetchingSales : isFetchingProfitLoss;
+    activeTab === "sales"
+      ? isFetchingSales
+      : activeTab === "profit-loss"
+        ? isFetchingProfitLoss
+        : isFetchingTax;
   const stats =
-    activeTab === "sales" ? salesResult?.stats : profitLossResult?.stats;
+    activeTab === "sales"
+      ? salesResult?.stats
+      : activeTab === "profit-loss"
+        ? profitLossResult?.stats
+        : taxResult?.stats;
   const salesData = salesResult?.salesData;
   const profitLossData = profitLossResult?.profitLossData;
+  const taxData = taxResult?.taxData;
 
   const downloadPdfMutation = useMutation({
     mutationFn: async () => {
@@ -303,6 +346,31 @@ const Reports = () => {
       };
     }
 
+    if (activeTab === "tax") {
+      const taxInvoices = rawData?.taxData?.taxInvoices || [];
+      return {
+        rows: taxInvoices,
+        columns: [
+          { key: "invoiceDate", label: "Date" },
+          { key: "taxInvoiceNumber", label: "Tax Invoice #" },
+          { key: "invoiceNumber", label: "Invoice #" },
+          { key: "invoiceType", label: "Type" },
+          { key: "customerName", label: "Customer" },
+          { key: "customerTin", label: "Customer TIN" },
+          { key: "placeOfSupply", label: "Place of Supply" },
+          { key: "netSales", label: "Net Sales" },
+          { key: "tax", label: "VAT / Tax" },
+          { key: "total", label: "Total" },
+        ],
+        structuredData: {
+          reportType: "tax-vat-summary",
+          dateRange,
+          summary: rawData?.stats || {},
+          taxInvoices,
+        },
+      };
+    }
+
     const chartData = rawData?.profitLossData?.chartData || [];
     const payments = rawData?.profitLossData?.payments || [];
     const expenses = rawData?.profitLossData?.expenses || [];
@@ -355,32 +423,52 @@ const Reports = () => {
             filename={
               activeTab === "sales"
                 ? `sales_report_${timeframe}`
-                : `profit_loss_report_${timeframe}`
+                : activeTab === "profit-loss"
+                  ? `profit_loss_report_${timeframe}`
+                  : "tax_vat_summary"
             }
             data={
               activeTab === "sales"
                 ? salesData
                   ? { stats, salesData }
                   : null
-                : profitLossData
-                  ? { stats, profitLossData }
-                  : null
+                : activeTab === "profit-loss"
+                  ? profitLossData
+                    ? { stats, profitLossData }
+                    : null
+                  : taxData
+                    ? { stats, taxData }
+                    : null
             }
             prepareExport={prepareReportExport}
-            rootName={activeTab === "sales" ? "salesReport" : "profitLossReport"}
+            rootName={
+              activeTab === "sales"
+                ? "salesReport"
+                : activeTab === "profit-loss"
+                  ? "profitLossReport"
+                  : "taxReport"
+            }
             itemName="record"
-            disabled={activeTab === "sales" ? !salesData : !profitLossData}
+            disabled={
+              activeTab === "sales"
+                ? !salesData
+                : activeTab === "profit-loss"
+                  ? !profitLossData
+                  : !taxData
+            }
           />
-          <button
-            onClick={handleDownloadPDF}
-            disabled={downloadPdfMutation.isPending}
-            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
-          >
-            <Download size={18} />
-            {downloadPdfMutation.isPending
-              ? "Downloading..."
-              : `Download ${activeTab === "sales" ? "Sales" : "P&L"} PDF`}
-          </button>
+          {activeTab !== "tax" && (
+            <button
+              onClick={handleDownloadPDF}
+              disabled={downloadPdfMutation.isPending}
+              className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors text-sm font-medium disabled:opacity-50"
+            >
+              <Download size={18} />
+              {downloadPdfMutation.isPending
+                ? "Downloading..."
+                : `Download ${activeTab === "sales" ? "Sales" : "P&L"} PDF`}
+            </button>
+          )}
         </div>
       </div>
 
@@ -412,6 +500,19 @@ const Reports = () => {
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
           )}
         </button>
+        <button
+          onClick={() => setActiveTab("tax")}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+            activeTab === "tax"
+              ? "text-blue-500"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          Tax / VAT Summary
+          {activeTab === "tax" && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
+          )}
+        </button>
       </div>
 
       {/* Filters */}
@@ -439,6 +540,7 @@ const Reports = () => {
             { label: "Last Month", key: "last_month" },
             { label: "This Quarter", key: "this_quarter" },
             { label: "This Year", key: "this_year" },
+            { label: "SL FY (Apr–Mar)", key: "sl_fy" },
             { label: "All Time", key: "all" },
           ].map((preset) => (
             <button
@@ -728,7 +830,7 @@ const Reports = () => {
             </div>
           </div>
         </div>
-      ) : (
+      ) : activeTab === "profit-loss" ? (
         <div className="space-y-6">
           {/* P&L Stats */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -925,6 +1027,142 @@ const Reports = () => {
                   </tbody>
                 </table>
               </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {/* Tax / VAT Stats */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Output VAT (Sales)
+              </h3>
+              <p className="text-3xl font-bold text-amber-400 mt-1">
+                {formatCurrency(stats?.outputTax || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {stats?.taxInvoiceCount || 0} invoices
+                {(stats?.creditNoteCount || 0) > 0
+                  ? ` • ${stats.creditNoteCount} credit notes`
+                  : ""}
+              </p>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Input VAT (Expenses)
+              </h3>
+              <p className="text-3xl font-bold text-blue-400 mt-1">
+                {formatCurrency(stats?.inputTax || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Recoverable tax on expenses
+              </p>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Net VAT Payable
+              </h3>
+              <p
+                className={`text-3xl font-bold mt-1 ${
+                  (stats?.netTaxPayable || 0) >= 0
+                    ? "text-red-400"
+                    : "text-green-400"
+                }`}
+              >
+                {formatCurrency(stats?.netTaxPayable || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Output VAT − Input VAT
+              </p>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Taxable Sales (Excl. VAT)
+              </h3>
+              <p className="text-3xl font-bold text-white mt-1">
+                {formatCurrency(stats?.taxableSales || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Non-taxable: {formatCurrency(stats?.nonTaxableSales || 0, settings)}
+              </p>
+            </div>
+          </div>
+
+          {/* IRD Tax Invoice Register */}
+          <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
+            <div className="p-4 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
+              <h3 className="text-white font-medium">
+                IRD Tax Invoice Register
+              </h3>
+              <span className="text-xs text-slate-400">
+                {taxData?.taxInvoices?.length || 0} entries
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-950 text-slate-400 uppercase text-xs">
+                  <tr>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Tax Invoice #</th>
+                    <th className="px-4 py-3">Invoice #</th>
+                    <th className="px-4 py-3">Type</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">TIN</th>
+                    <th className="px-4 py-3">Place of Supply</th>
+                    <th className="px-4 py-3 text-right">Net Sales</th>
+                    <th className="px-4 py-3 text-right">VAT / Tax</th>
+                    <th className="px-4 py-3 text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {taxData?.taxInvoices?.map((row) => (
+                    <tr key={row._id} className="hover:bg-slate-800/30">
+                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
+                        {formatDate(row.invoiceDate, settings)}
+                      </td>
+                      <td className="px-4 py-3 text-blue-400 font-mono text-xs whitespace-nowrap">
+                        {row.taxInvoiceNumber || "-"}
+                      </td>
+                      <td className="px-4 py-3 text-white font-medium whitespace-nowrap">
+                        {row.invoiceNumber || "N/A"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-300 capitalize whitespace-nowrap">
+                        {(row.invoiceType || "tax").replace(/_/g, " ")}
+                      </td>
+                      <td className="px-4 py-3 text-white">
+                        {row.customerName}
+                      </td>
+                      <td className="px-4 py-3 text-slate-400 font-mono text-xs">
+                        {row.customerTin || "-"}
+                      </td>
+                      <td className="px-4 py-3 text-slate-400">
+                        {row.placeOfSupply || "-"}
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-200 whitespace-nowrap">
+                        {formatCurrency(row.netSales, settings)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-amber-400 whitespace-nowrap">
+                        {formatCurrency(row.tax, settings)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-white font-medium whitespace-nowrap">
+                        {formatCurrency(row.total, settings)}
+                      </td>
+                    </tr>
+                  ))}
+                  {(!taxData?.taxInvoices ||
+                    taxData.taxInvoices.length === 0) && (
+                    <tr>
+                      <td
+                        colSpan="10"
+                        className="px-4 py-8 text-center text-slate-500 italic"
+                      >
+                        No tax invoices found for this period
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

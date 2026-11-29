@@ -100,6 +100,7 @@ export const ENDPOINTS = {
   REPORTS_SALES: `${API_URL}/reports/sales`,
   REPORTS_PROFIT_LOSS: `${API_URL}/reports/profit-loss`,
   REPORTS_OUTSTANDING: `${API_URL}/reports/outstanding`,
+  REPORTS_TAX: `${API_URL}/reports/tax`,
 
   // Images
   IMAGES_TO_BASE64: `${API_URL}/images/to-base64`,
