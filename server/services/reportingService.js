@@ -861,6 +861,13 @@ async function getOutstandingReport({
   let overdueOutstanding = 0;
   let overdueCount = 0;
   let partiallyPaidCount = 0;
+  const agingBuckets = {
+    current: { amount: 0, count: 0 },
+    days1to30: { amount: 0, count: 0 },
+    days31to60: { amount: 0, count: 0 },
+    days61to90: { amount: 0, count: 0 },
+    days90Plus: { amount: 0, count: 0 },
+  };
 
   for (const inv of filteredInvoices) {
     totalOutstanding += inv.baseBalanceDue;
@@ -874,6 +881,16 @@ async function getOutstandingReport({
     if (inv.status === "partially_paid") {
       partiallyPaidCount += 1;
     }
+
+    const d = inv.daysOverdue || 0;
+    let bucketKey = "current";
+    if (d > 90) bucketKey = "days90Plus";
+    else if (d > 60) bucketKey = "days61to90";
+    else if (d > 30) bucketKey = "days31to60";
+    else if (d > 0) bucketKey = "days1to30";
+
+    agingBuckets[bucketKey].amount += inv.baseBalanceDue;
+    agingBuckets[bucketKey].count += 1;
   }
 
   const isPaginated =
@@ -906,6 +923,7 @@ async function getOutstandingReport({
     pages: totalPages,
     limit: perPage,
     customerSummary,
+    agingBuckets,
     summary: {
       totalOutstanding,
       totalInvoiced,

@@ -178,6 +178,7 @@ const OutstandingInvoices = () => {
   const invoices = data?.invoices || [];
   const customerSummary = data?.customerSummary || [];
   const summary = data?.summary || {};
+  const agingBuckets = data?.agingBuckets || {};
 
   // Local customer-search filter (client-side)
   const filteredCustomerSummary = customerSearch
@@ -346,6 +347,46 @@ const OutstandingInvoices = () => {
           icon={Users}
           color="text-blue-500 bg-blue-500"
         />
+      </div>
+
+      {/* Accounts Receivable Aging */}
+      <div className="bg-slate-900 rounded-lg border border-slate-800 p-4">
+        <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-3">
+          Accounts Receivable Aging
+        </h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {[
+            { key: "current", label: "Current", color: "text-blue-400" },
+            { key: "days1to30", label: "1–30 Days", color: "text-amber-400" },
+            { key: "days31to60", label: "31–60 Days", color: "text-orange-400" },
+            { key: "days61to90", label: "61–90 Days", color: "text-red-400" },
+            { key: "days90Plus", label: "90+ Days", color: "text-red-500" },
+          ].map((b) => {
+            const bucket = agingBuckets[b.key] || { amount: 0, count: 0 };
+            const pct =
+              (summary.totalOutstanding || 0) > 0
+                ? ((bucket.amount / summary.totalOutstanding) * 100).toFixed(1)
+                : "0.0";
+            return (
+              <div
+                key={b.key}
+                className="bg-slate-950/60 border border-slate-800 rounded-lg p-3"
+              >
+                <div className="flex items-center justify-between text-xs text-slate-400">
+                  <span>{b.label}</span>
+                  <span>{pct}%</span>
+                </div>
+                <div className={`text-lg font-bold mt-1 ${b.color}`}>
+                  {formatCurrency(bucket.amount || 0, settings)}
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  {bucket.count || 0}{" "}
+                  {(bucket.count || 0) === 1 ? "invoice" : "invoices"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Filters */}
