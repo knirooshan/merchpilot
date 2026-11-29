@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { protect } = require("../middleware/authMiddleware");
+const { protect, admin } = require("../middleware/authMiddleware");
 const { getTenantModels } = require("../models/tenantModels");
 const { getTenantTimezone } = require("../utils/dateUtils");
 const {
@@ -149,7 +149,7 @@ router.get("/chart", protect, async (req, res) => {
 // @desc    Get recent activities
 // @route   GET /api/dashboard/activities
 // @access  Private
-router.get("/activities", protect, async (req, res) => {
+router.get("/activities", protect, admin, async (req, res) => {
   try {
     const { ActivityLog } = getTenantModels(req.dbConnection);
 

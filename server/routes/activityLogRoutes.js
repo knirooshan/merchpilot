@@ -1,8 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const { getLogs } = require("../controllers/activityLogController");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, admin } = require("../middleware/authMiddleware");
 
-router.route("/").get(protect, getLogs);
+router.route("/").get(protect, admin, getLogs);
 
 module.exports = router;

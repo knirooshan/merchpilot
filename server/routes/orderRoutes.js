@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { protect, admin } = require("../middleware/authMiddleware");
+const { protect, admin, authorize } = require("../middleware/authMiddleware");
 const {
   getOrders,
   syncOrders,
@@ -18,8 +18,10 @@ router
   .route("/:id")
   .get(protect, getOrderById)
   .put(protect, updateOrder)
-  .delete(protect, deleteOrder);
+  .delete(protect, admin, deleteOrder);
 
-router.route("/:id/refund").put(protect, refundOrder);
+router
+  .route("/:id/refund")
+  .put(protect, authorize("admin", "manager"), refundOrder);
 
 module.exports = router;

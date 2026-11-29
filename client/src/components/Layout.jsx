@@ -23,6 +23,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
+import { isAdmin, canViewReports } from "../utils/permissions";
 
 const Layout = () => {
   const { user } = useSelector((state) => state.auth);
@@ -58,17 +59,21 @@ const Layout = () => {
     { name: "Payments", href: "/payments", icon: FileText },
     { name: "Expenses", href: "/expenses", icon: DollarSign },
     { name: "Media Library", href: "/media-library", icon: Image },
-    { name: "Reports", href: "/reports", icon: BarChart3 },
-    {
-      name: "Outstanding Invoices",
-      href: "/outstanding-invoices",
-      icon: AlertCircle,
-    },
-    ...(user?.role === "admin"
+    ...(canViewReports(user)
       ? [
-        { name: "Users", href: "/users", icon: Users },
-        { name: "Settings", href: "/settings", icon: Settings },
-      ]
+          { name: "Reports", href: "/reports", icon: BarChart3 },
+          {
+            name: "Outstanding Invoices",
+            href: "/outstanding-invoices",
+            icon: AlertCircle,
+          },
+        ]
+      : []),
+    ...(isAdmin(user)
+      ? [
+          { name: "Users", href: "/users", icon: Users },
+          { name: "Settings", href: "/settings", icon: Settings },
+        ]
       : []),
     ...(user?.isSuperAdmin
       ? [

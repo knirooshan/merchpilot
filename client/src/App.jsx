@@ -165,22 +165,33 @@ function App() {
               <Route path="/payments" element={<Payments />} />
               <Route path="/expenses" element={<Expenses />} />
               <Route path="/vendors" element={<Vendors />} />
-              <Route path="/reports" element={<Reports />} />
-              <Route path="/users" element={<Users />} />
-              <Route path="/settings" element={<Settings />} />
               <Route path="/media-library" element={<MediaLibrary />} />
-              <Route path="/activity-log" element={<ActivityLog />} />
+
+              {/* Manager & Admin routes */}
               <Route
-                path="/outstanding-invoices"
-                element={<OutstandingInvoices />}
-              />
-              <Route path="/tenants" element={<Tenants />} />
-              <Route
-                path="/admin/settings"
                 element={
-                  isSuperAdmin ? <AdminSettings /> : <Navigate to="/" replace />
+                  <PrivateRoute allowedRoles={["admin", "manager"]} />
                 }
-              />
+              >
+                <Route path="/reports" element={<Reports />} />
+                <Route
+                  path="/outstanding-invoices"
+                  element={<OutstandingInvoices />}
+                />
+              </Route>
+
+              {/* Admin-only routes */}
+              <Route element={<PrivateRoute allowedRoles={["admin"]} />}>
+                <Route path="/users" element={<Users />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="/activity-log" element={<ActivityLog />} />
+              </Route>
+
+              {/* Super Admin routes */}
+              <Route element={<PrivateRoute requireSuperAdmin />}>
+                <Route path="/tenants" element={<Tenants />} />
+                <Route path="/admin/settings" element={<AdminSettings />} />
+              </Route>
             </Route>
           </Route>
         )}

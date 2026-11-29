@@ -19,8 +19,10 @@ import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
 import { useDebounce } from "../utils/useDebounce";
 import { invalidateOnProductMutation } from "../lib/queryInvalidation";
+import { isAdmin, canManageCatalog, canDelete } from "../utils/permissions";
 
 const Products = () => {
+  const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
   const queryClient = useQueryClient();
 
@@ -272,14 +274,16 @@ const Products = () => {
             rootName="products"
             itemName="product"
           />
-          <button
-            onClick={handleAdd}
-            className="flex items-center px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
-          >
-            <Plus className="mr-2 h-5 w-5" />
-            Add Product
-          </button>
-          {!(settings?.modules?.woocommerce === false) && (
+          {canManageCatalog(user) && (
+            <button
+              onClick={handleAdd}
+              className="flex items-center px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
+            >
+              <Plus className="mr-2 h-5 w-5" />
+              Add Product
+            </button>
+          )}
+          {isAdmin(user) && !(settings?.modules?.woocommerce === false) && (
             <button
               onClick={handleSync}
               disabled={syncMutation.isPending}
@@ -291,7 +295,7 @@ const Products = () => {
               {syncMutation.isPending ? "Syncing..." : "Sync from WooCommerce"}
             </button>
           )}
-          {settings?.modules?.medusaSync && (
+          {isAdmin(user) && settings?.modules?.medusaSync && (
             <button
               onClick={handlePushAllToMedusa}
               disabled={pushAllMedusaMutation.isPending}
@@ -356,14 +360,16 @@ const Products = () => {
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Status
                 </th>
-                {settings?.modules?.medusaSync && (
+                {isAdmin(user) && settings?.modules?.medusaSync && (
                   <th className="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
                     Medusa
                   </th>
                 )}
-                <th className="px-6 py-3 text-right text-xs font-medium text-slate-400 uppercase tracking-wider">
-                  Actions
-                </th>
+                {(canManageCatalog(user) || canDelete(user)) && (
+                  <th className="px-6 py-3 text-right text-xs font-medium text-slate-400 uppercase tracking-wider">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody className="bg-slate-900 divide-y divide-slate-800">
@@ -414,7 +420,7 @@ const Products = () => {
                         product.status.slice(1)}
                     </span>
                   </td>
-                  {settings?.modules?.medusaSync && (
+                  {isAdmin(user) && settings?.modules?.medusaSync && (
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex flex-col gap-1">
                         <label className="relative inline-flex items-center cursor-pointer">
@@ -437,42 +443,48 @@ const Products = () => {
                       </div>
                     </td>
                   )}
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <button
-                      onClick={() => handleEdit(product)}
-                      className="text-blue-400 hover:text-blue-300 mr-4"
-                    >
-                      <Edit size={18} />
-                    </button>
-                    {settings?.modules?.medusaSync && (
-                      <button
-                        onClick={() => handlePushToMedusa(product._id)}
-                        disabled={pushingProductId === product._id}
-                        title={
-                          product.medusaId
-                            ? `Medusa ID: ${product.medusaId}`
-                            : "Push to Medusa"
-                        }
-                        className="text-purple-400 hover:text-purple-300 mr-4 disabled:opacity-50"
-                      >
-                        <Upload
-                          size={18}
-                          className={
-                            pushingProductId === product._id
-                              ? "animate-pulse"
-                              : ""
+                  {(canManageCatalog(user) || canDelete(user)) && (
+                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                      {canManageCatalog(user) && (
+                        <button
+                          onClick={() => handleEdit(product)}
+                          className="text-blue-400 hover:text-blue-300 mr-4"
+                        >
+                          <Edit size={18} />
+                        </button>
+                      )}
+                      {isAdmin(user) && settings?.modules?.medusaSync && (
+                        <button
+                          onClick={() => handlePushToMedusa(product._id)}
+                          disabled={pushingProductId === product._id}
+                          title={
+                            product.medusaId
+                              ? `Medusa ID: ${product.medusaId}`
+                              : "Push to Medusa"
                           }
-                        />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => handleDelete(product._id)}
-                      disabled={deleteMutation.isPending}
-                      className="text-red-400 hover:text-red-300 disabled:opacity-50"
-                    >
-                      <Trash size={18} />
-                    </button>
-                  </td>
+                          className="text-purple-400 hover:text-purple-300 mr-4 disabled:opacity-50"
+                        >
+                          <Upload
+                            size={18}
+                            className={
+                              pushingProductId === product._id
+                                ? "animate-pulse"
+                                : ""
+                            }
+                          />
+                        </button>
+                      )}
+                      {canDelete(user) && (
+                        <button
+                          onClick={() => handleDelete(product._id)}
+                          disabled={deleteMutation.isPending}
+                          className="text-red-400 hover:text-red-300 disabled:opacity-50"
+                        >
+                          <Trash size={18} />
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

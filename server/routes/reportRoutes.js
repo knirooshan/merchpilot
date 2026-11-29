@@ -7,12 +7,14 @@ const {
   getOutstandingSummary,
   getTaxSummaryReport,
 } = require("../controllers/reportController");
-const { protect } = require("../middleware/authMiddleware");
+const { protect, authorize } = require("../middleware/authMiddleware");
 
-router.get("/dashboard", protect, getDashboardStats);
-router.get("/sales", protect, getSalesReport);
-router.get("/profit-loss", protect, getProfitLossReport);
-router.get("/outstanding", protect, getOutstandingSummary);
-router.get("/tax", protect, getTaxSummaryReport);
+router.use(protect, authorize("admin", "manager"));
+
+router.get("/dashboard", getDashboardStats);
+router.get("/sales", getSalesReport);
+router.get("/profit-loss", getProfitLossReport);
+router.get("/outstanding", getOutstandingSummary);
+router.get("/tax", getTaxSummaryReport);
 
 module.exports = router;

@@ -13,8 +13,10 @@ import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
 import { useDebounce } from "../utils/useDebounce";
 import { invalidateOnOrderMutation } from "../lib/queryInvalidation";
+import { isAdmin, canPerformFinancialActions } from "../utils/permissions";
 
 const Orders = () => {
+  const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
   const queryClient = useQueryClient();
 
@@ -250,7 +252,7 @@ const Orders = () => {
             rootName="orders"
             itemName="order"
           />
-          {!(settings?.modules?.woocommerce === false) && (
+          {isAdmin(user) && !(settings?.modules?.woocommerce === false) && (
             <button
               onClick={handleSync}
               disabled={syncMutation.isPending}
@@ -398,16 +400,18 @@ const Orders = () => {
                           No invoice
                         </span>
                       )}
-                      <button
-                        onClick={() =>
-                          handleRefund(order._id, order.orderNumber)
-                        }
-                        disabled={refundMutation.isPending}
-                        className="text-orange-400 hover:text-orange-300 disabled:opacity-50"
-                        title="Refund order"
-                      >
-                        <RefreshCcw className="h-5 w-5" />
-                      </button>
+                      {canPerformFinancialActions(user) && (
+                        <button
+                          onClick={() =>
+                            handleRefund(order._id, order.orderNumber)
+                          }
+                          disabled={refundMutation.isPending}
+                          className="text-orange-400 hover:text-orange-300 disabled:opacity-50"
+                          title="Refund order"
+                        >
+                          <RefreshCcw className="h-5 w-5" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

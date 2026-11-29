@@ -1,10 +1,11 @@
 const superAdmin = (req, res, next) => {
-  if (req.isSuperAdmin) {
+  if (req.isSuperAdmin && req.user && req.user.role === "admin") {
     return next();
   }
-  // Also allow if the user role is explicitly 'superadmin' (if we add that later)
-  // For now, relies on domain detection from tenantMiddleware
-  res.status(403).json({ message: "Not authorized as Super Admin" });
+  return res.status(403).json({
+    message: "Not authorized as Super Admin",
+    code: "FORBIDDEN",
+  });
 };
 
 module.exports = { superAdmin };

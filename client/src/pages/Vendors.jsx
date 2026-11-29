@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSelector } from "react-redux";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/apiClient";
 import { ENDPOINTS } from "../config/api";
@@ -10,8 +11,10 @@ import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
 import { useDebounce } from "../utils/useDebounce";
 import { invalidateOnVendorMutation } from "../lib/queryInvalidation";
+import { canManageCatalog, canDelete } from "../utils/permissions";
 
 const Vendors = () => {
+  const { user } = useSelector((state) => state.auth);
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -166,13 +169,15 @@ const Vendors = () => {
             rootName="vendors"
             itemName="vendor"
           />
-          <button
-            onClick={handleAdd}
-            className="flex items-center px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
-          >
-            <Plus className="mr-2 h-5 w-5" />
-            Add Vendor
-          </button>
+          {canManageCatalog(user) && (
+            <button
+              onClick={handleAdd}
+              className="flex items-center px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 transition-colors"
+            >
+              <Plus className="mr-2 h-5 w-5" />
+              Add Vendor
+            </button>
+          )}
         </div>
       </div>
 
@@ -242,19 +247,23 @@ const Vendors = () => {
                     >
                       <Eye size={18} />
                     </button>
-                    <button
-                      onClick={() => handleEdit(vendor)}
-                      className="text-blue-400 hover:text-blue-300 mr-4"
-                    >
-                      <Edit size={18} />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(vendor._id)}
-                      disabled={deleteMutation.isPending}
-                      className="text-red-400 hover:text-red-300 disabled:opacity-50"
-                    >
-                      <Trash size={18} />
-                    </button>
+                    {canManageCatalog(user) && (
+                      <button
+                        onClick={() => handleEdit(vendor)}
+                        className="text-blue-400 hover:text-blue-300 mr-4"
+                      >
+                        <Edit size={18} />
+                      </button>
+                    )}
+                    {canDelete(user) && (
+                      <button
+                        onClick={() => handleDelete(vendor._id)}
+                        disabled={deleteMutation.isPending}
+                        className="text-red-400 hover:text-red-300 disabled:opacity-50"
+                      >
+                        <Trash size={18} />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
