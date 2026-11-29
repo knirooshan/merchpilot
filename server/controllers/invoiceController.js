@@ -4,6 +4,10 @@ const {
   parseEndOfDay,
   getTenantTimezone,
 } = require("../utils/dateUtils");
+const {
+  formatDateYMDInTimezone,
+  getSafeTimezone,
+} = require("../services/reportingService");
 
 // Generate IRD-compliant Tax Invoice Number: YYMMM_DEPT_SERIAL
 // e.g. 26JUL_BR01_1
@@ -51,6 +55,22 @@ const generateTaxInvoiceNumber = async (Invoice, settings, invoiceDate) => {
 const getInvoices = async (req, res) => {
   try {
     const { Invoice, Customer } = getTenantModels(req.dbConnection);
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const startOfToday = parseStartOfDay(
+      formatDateYMDInTimezone(new Date(), timezone),
+      timezone,
+    );
+
+    // Auto-sync past-due finalized invoices to overdue status
+    await Invoice.updateMany(
+      {
+        status: { $in: ["sent", "partially_paid"] },
+        invoiceType: { $ne: "proforma" },
+        dueDate: { $lt: startOfToday },
+      },
+      { $set: { status: "overdue" } },
+    );
+
     const {
       search,
       status,
@@ -112,7 +132,6 @@ const getInvoices = async (req, res) => {
 
     // Filter by date range
     if (startDate || endDate) {
-      const timezone = await getTenantTimezone(req.dbConnection);
       filter.invoiceDate = {};
       if (startDate)
         filter.invoiceDate.$gte = parseStartOfDay(startDate, timezone);
@@ -323,16 +342,48 @@ const createInvoice = async (req, res) => {
 // @access  Private
 const updateInvoiceStatus = async (req, res) => {
   try {
-    const { Invoice } = getTenantModels(req.dbConnection);
+    const { Invoice, Payment } = getTenantModels(req.dbConnection);
     const { status } = req.body;
     const invoice = await Invoice.findById(req.params.id);
 
     if (invoice) {
-      invoice.status = status;
-      // Keep amountPaid/balanceDue consistent when manually marking as paid
       if (status === "paid") {
+        const remaining = Math.max(
+          0,
+          (invoice.total || 0) - (invoice.amountPaid || 0),
+        );
+        if (remaining > 0) {
+          const payment = new Payment({
+            invoice: invoice._id,
+            customer: invoice.customer,
+            amount: remaining,
+            method: invoice.paymentMethod || "Cash",
+            source: "Invoice",
+            date: new Date(),
+            notes: "Payment recorded upon marking invoice as paid",
+          });
+          await payment.save();
+          if (!Array.isArray(invoice.payments)) invoice.payments = [];
+          invoice.payments.push(payment._id);
+        }
         invoice.amountPaid = invoice.total;
+        if (invoice.invoiceType === "proforma") {
+          invoice.invoiceType = "tax";
+        }
+      } else if (status === "cancelled") {
+        await Payment.updateMany(
+          { invoice: invoice._id, status: "active" },
+          { status: "deleted" },
+        );
+        invoice.amountPaid = 0;
+      } else if (status === "refunded") {
+        await Payment.updateMany(
+          { invoice: invoice._id, status: "active" },
+          { status: "refunded" },
+        );
       }
+
+      invoice.status = status;
       const updatedInvoice = await invoice.save();
       res.json(updatedInvoice);
     } else {
