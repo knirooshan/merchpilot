@@ -15,7 +15,6 @@ import {
 } from "recharts";
 import { useSelector } from "react-redux";
 import { formatCurrency, formatCompactCurrency } from "../utils/currency";
-import { formatDate } from "../utils/date";
 import { Download, Filter } from "lucide-react";
 import DateInput from "../components/DateInput";
 import ExportMenu from "../components/ExportMenu";
@@ -293,42 +292,42 @@ const Reports = () => {
       const csvColumns =
         salesList.length > 0
           ? [
-              { key: "invoiceDate", label: "Invoice Date" },
-              { key: "invoiceNumber", label: "Invoice #" },
-              {
-                key: "customer",
-                label: "Customer",
-                accessor: (inv) => getCustomerDisplayName(inv),
-              },
-              { key: "status", label: "Status" },
-              {
-                key: "netSales",
-                label: "Net Sales",
-                accessor: (inv) => inv.baseNetSales ?? (inv.total || 0) - (inv.tax || 0),
-              },
-              {
-                key: "tax",
-                label: "Tax",
-                accessor: (inv) => inv.baseTax ?? inv.tax ?? 0,
-              },
-              {
-                key: "total",
-                label: "Total",
-                accessor: (inv) => inv.baseTotal ?? inv.total ?? 0,
-              },
-              {
-                key: "amountPaid",
-                label: "Paid",
-                accessor: (inv) => inv.baseAmountPaid ?? inv.amountPaid ?? 0,
-              },
-            ]
+            { key: "invoiceDate", label: "Invoice Date" },
+            { key: "invoiceNumber", label: "Invoice #" },
+            {
+              key: "customer",
+              label: "Customer",
+              accessor: (inv) => getCustomerDisplayName(inv),
+            },
+            { key: "status", label: "Status" },
+            {
+              key: "netSales",
+              label: "Net Sales",
+              accessor: (inv) => inv.baseNetSales ?? (inv.total || 0) - (inv.tax || 0),
+            },
+            {
+              key: "tax",
+              label: "Tax",
+              accessor: (inv) => inv.baseTax ?? inv.tax ?? 0,
+            },
+            {
+              key: "total",
+              label: "Total",
+              accessor: (inv) => inv.baseTotal ?? inv.total ?? 0,
+            },
+            {
+              key: "amountPaid",
+              label: "Paid",
+              accessor: (inv) => inv.baseAmountPaid ?? inv.amountPaid ?? 0,
+            },
+          ]
           : [
-              { key: "name", label: "Period" },
-              { key: "netSales", label: "Net Sales" },
-              { key: "taxCollected", label: "Tax" },
-              { key: "grossSales", label: "Gross Sales" },
-              { key: "cashCollected", label: "Cash Collected" },
-            ];
+            { key: "name", label: "Period" },
+            { key: "netSales", label: "Net Sales" },
+            { key: "taxCollected", label: "Tax" },
+            { key: "grossSales", label: "Gross Sales" },
+            { key: "cashCollected", label: "Cash Collected" },
+          ];
 
       return {
         rows: salesList.length > 0 ? salesList : chartData,
@@ -476,11 +475,10 @@ const Reports = () => {
       <div className="flex border-b border-slate-800">
         <button
           onClick={() => setActiveTab("sales")}
-          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
-            activeTab === "sales"
-              ? "text-blue-500"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${activeTab === "sales"
+            ? "text-blue-500"
+            : "text-slate-400 hover:text-slate-200"
+            }`}
         >
           Sales Report
           {activeTab === "sales" && (
@@ -489,11 +487,10 @@ const Reports = () => {
         </button>
         <button
           onClick={() => setActiveTab("profit-loss")}
-          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
-            activeTab === "profit-loss"
-              ? "text-blue-500"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${activeTab === "profit-loss"
+            ? "text-blue-500"
+            : "text-slate-400 hover:text-slate-200"
+            }`}
         >
           Profit & Loss
           {activeTab === "profit-loss" && (
@@ -502,11 +499,10 @@ const Reports = () => {
         </button>
         <button
           onClick={() => setActiveTab("tax")}
-          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
-            activeTab === "tax"
-              ? "text-blue-500"
-              : "text-slate-400 hover:text-slate-200"
-          }`}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${activeTab === "tax"
+            ? "text-blue-500"
+            : "text-slate-400 hover:text-slate-200"
+            }`}
         >
           Tax / VAT Summary
           {activeTab === "tax" && (
@@ -728,105 +724,18 @@ const Reports = () => {
                     ))}
                     {(!salesData?.productBreakdown ||
                       salesData.productBreakdown.length === 0) && (
-                      <tr>
-                        <td
-                          colSpan="3"
-                          className="px-4 py-8 text-center text-slate-500 italic"
-                        >
-                          No product data found
-                        </td>
-                      </tr>
-                    )}
+                        <tr>
+                          <td
+                            colSpan="3"
+                            className="px-4 py-8 text-center text-slate-500 italic"
+                          >
+                            No product data found
+                          </td>
+                        </tr>
+                      )}
                   </tbody>
                 </table>
               </div>
-            </div>
-          </div>
-
-          {/* Sales Invoices List */}
-          <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
-            <div className="p-4 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
-              <h3 className="text-white font-medium">Sales Invoices</h3>
-              <span className="text-xs text-slate-400">
-                {salesData?.salesList?.length || 0} finalized{" "}
-                {(salesData?.salesList?.length || 0) === 1
-                  ? "invoice"
-                  : "invoices"}
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950 text-slate-400 uppercase text-xs">
-                  <tr>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Invoice #</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Net Sales</th>
-                    <th className="px-4 py-3 text-right">Tax</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3 text-right">Paid</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {salesData?.salesList?.map((inv) => (
-                    <tr key={inv._id} className="hover:bg-slate-800/30">
-                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
-                        {formatDate(inv.invoiceDate, settings)}
-                      </td>
-                      <td className="px-4 py-3 text-white font-medium whitespace-nowrap">
-                        {inv.invoiceNumber || "N/A"}
-                      </td>
-                      <td className="px-4 py-3 text-white">
-                        {getCustomerDisplayName(inv) || "N/A"}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 text-xs rounded-full capitalize ${
-                            INVOICE_STATUS_STYLES[inv.status] ||
-                            "bg-slate-800 text-slate-400"
-                          }`}
-                        >
-                          {(inv.status || "").replace(/_/g, " ")}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-blue-400 font-medium whitespace-nowrap">
-                        {formatCurrency(
-                          inv.baseNetSales ??
-                            (inv.total || 0) - (inv.tax || 0),
-                          settings,
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right text-amber-400 whitespace-nowrap">
-                        {formatCurrency(inv.baseTax ?? inv.tax ?? 0, settings)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-white font-medium whitespace-nowrap">
-                        {formatCurrency(
-                          inv.baseTotal ?? inv.total ?? 0,
-                          settings,
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right text-emerald-400 whitespace-nowrap">
-                        {formatCurrency(
-                          inv.baseAmountPaid ?? inv.amountPaid ?? 0,
-                          settings,
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                  {(!salesData?.salesList ||
-                    salesData.salesList.length === 0) && (
-                    <tr>
-                      <td
-                        colSpan="8"
-                        className="px-4 py-8 text-center text-slate-500 italic"
-                      >
-                        No sales invoices found for this period
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
             </div>
           </div>
         </div>
@@ -878,11 +787,10 @@ const Reports = () => {
                 Net Profit (Accrual)
               </h3>
               <p
-                className={`text-3xl font-bold mt-1 ${
-                  (stats?.netProfit || 0) >= 0
-                    ? "text-green-400"
-                    : "text-red-400"
-                }`}
+                className={`text-3xl font-bold mt-1 ${(stats?.netProfit || 0) >= 0
+                  ? "text-green-400"
+                  : "text-red-400"
+                  }`}
               >
                 {formatCurrency(stats?.netProfit || 0, settings)}
               </p>
@@ -930,105 +838,6 @@ const Reports = () => {
               </ResponsiveContainer>
             </div>
           </div>
-
-          {/* Detailed Lists */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Payments List */}
-            <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
-              <div className="p-4 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
-                <h3 className="text-white font-medium">
-                  Payments Received (Cash Inflow)
-                </h3>
-                <span className="text-xs text-emerald-400 font-medium">
-                  {formatCurrency(stats?.cashCollected || 0, settings)}
-                </span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-950 text-slate-400 uppercase text-xs">
-                    <tr>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Invoice #</th>
-                      <th className="px-4 py-3">Customer</th>
-                      <th className="px-4 py-3 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {profitLossData?.payments.map((p) => (
-                      <tr key={p._id} className="hover:bg-slate-800/30">
-                        <td className="px-4 py-3 text-slate-300">
-                          {formatDate(p.date, settings)}
-                        </td>
-                        <td className="px-4 py-3 text-white font-medium">
-                          {p.invoice?.invoiceNumber || "N/A"}
-                        </td>
-                        <td className="px-4 py-3 text-white">
-                          {getCustomerDisplayName(p) || "N/A"}
-                        </td>
-                        <td className="px-4 py-3 text-right text-green-400 font-medium">
-                          {formatCurrency(p.baseAmount ?? p.amount, settings)}
-                        </td>
-                      </tr>
-                    ))}
-                    {profitLossData?.payments.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan="4"
-                          className="px-4 py-8 text-center text-slate-500 italic"
-                        >
-                          No payments found for this period
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Expenses List */}
-            <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
-              <div className="p-4 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
-                <h3 className="text-white font-medium">Expenses Paid</h3>
-                <span className="text-xs text-red-400 font-medium">
-                  {formatCurrency(stats?.totalExpenses || 0, settings)}
-                </span>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-950 text-slate-400 uppercase text-xs">
-                    <tr>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Category</th>
-                      <th className="px-4 py-3 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    {profitLossData?.expenses.map((e) => (
-                      <tr key={e._id} className="hover:bg-slate-800/30">
-                        <td className="px-4 py-3 text-slate-300">
-                          {formatDate(e.date, settings)}
-                        </td>
-                        <td className="px-4 py-3 text-white">{e.category}</td>
-                        <td className="px-4 py-3 text-right text-red-400 font-medium">
-                          {formatCurrency(e.amount, settings)}
-                        </td>
-                      </tr>
-                    ))}
-                    {profitLossData?.expenses.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan="3"
-                          className="px-4 py-8 text-center text-slate-500 italic"
-                        >
-                          No expenses found for this period
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
         </div>
       ) : (
         <div className="space-y-6">
@@ -1064,11 +873,10 @@ const Reports = () => {
                 Net VAT Payable
               </h3>
               <p
-                className={`text-3xl font-bold mt-1 ${
-                  (stats?.netTaxPayable || 0) >= 0
-                    ? "text-red-400"
-                    : "text-green-400"
-                }`}
+                className={`text-3xl font-bold mt-1 ${(stats?.netTaxPayable || 0) >= 0
+                  ? "text-red-400"
+                  : "text-green-400"
+                  }`}
               >
                 {formatCurrency(stats?.netTaxPayable || 0, settings)}
               </p>
@@ -1086,83 +894,6 @@ const Reports = () => {
               <p className="text-xs text-slate-500 mt-1">
                 Non-taxable: {formatCurrency(stats?.nonTaxableSales || 0, settings)}
               </p>
-            </div>
-          </div>
-
-          {/* IRD Tax Invoice Register */}
-          <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
-            <div className="p-4 border-b border-slate-800 bg-slate-800/50 flex justify-between items-center">
-              <h3 className="text-white font-medium">
-                IRD Tax Invoice Register
-              </h3>
-              <span className="text-xs text-slate-400">
-                {taxData?.taxInvoices?.length || 0} entries
-              </span>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950 text-slate-400 uppercase text-xs">
-                  <tr>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Tax Invoice #</th>
-                    <th className="px-4 py-3">Invoice #</th>
-                    <th className="px-4 py-3">Type</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">TIN</th>
-                    <th className="px-4 py-3">Place of Supply</th>
-                    <th className="px-4 py-3 text-right">Net Sales</th>
-                    <th className="px-4 py-3 text-right">VAT / Tax</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800">
-                  {taxData?.taxInvoices?.map((row) => (
-                    <tr key={row._id} className="hover:bg-slate-800/30">
-                      <td className="px-4 py-3 text-slate-300 whitespace-nowrap">
-                        {formatDate(row.invoiceDate, settings)}
-                      </td>
-                      <td className="px-4 py-3 text-blue-400 font-mono text-xs whitespace-nowrap">
-                        {row.taxInvoiceNumber || "-"}
-                      </td>
-                      <td className="px-4 py-3 text-white font-medium whitespace-nowrap">
-                        {row.invoiceNumber || "N/A"}
-                      </td>
-                      <td className="px-4 py-3 text-slate-300 capitalize whitespace-nowrap">
-                        {(row.invoiceType || "tax").replace(/_/g, " ")}
-                      </td>
-                      <td className="px-4 py-3 text-white">
-                        {row.customerName}
-                      </td>
-                      <td className="px-4 py-3 text-slate-400 font-mono text-xs">
-                        {row.customerTin || "-"}
-                      </td>
-                      <td className="px-4 py-3 text-slate-400">
-                        {row.placeOfSupply || "-"}
-                      </td>
-                      <td className="px-4 py-3 text-right text-slate-200 whitespace-nowrap">
-                        {formatCurrency(row.netSales, settings)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-amber-400 whitespace-nowrap">
-                        {formatCurrency(row.tax, settings)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-white font-medium whitespace-nowrap">
-                        {formatCurrency(row.total, settings)}
-                      </td>
-                    </tr>
-                  ))}
-                  {(!taxData?.taxInvoices ||
-                    taxData.taxInvoices.length === 0) && (
-                    <tr>
-                      <td
-                        colSpan="10"
-                        className="px-4 py-8 text-center text-slate-500 italic"
-                      >
-                        No tax invoices found for this period
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
             </div>
           </div>
         </div>
