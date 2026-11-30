@@ -205,14 +205,14 @@ const PurchaseOrderView = () => {
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold text-white">{po.poNumber}</h1>
               <span
-                className={`px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
+                className={`inline-flex items-center leading-tight px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
                   PO_STATUS_STYLES[po.status] || PO_STATUS_STYLES.draft
                 }`}
               >
                 {(po.status || "draft").replace("_", " ")}
               </span>
               <span
-                className={`px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
+                className={`inline-flex items-center leading-tight px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
                   PAY_STATUS_STYLES[poPaymentStatus] || PAY_STATUS_STYLES.unpaid
                 }`}
               >
@@ -580,7 +580,7 @@ const PurchaseOrderView = () => {
                           {p.grn.grnNumber || "GRN"}
                         </Link>
                       ) : (
-                        <span className="px-2 py-0.5 rounded-full text-xs bg-emerald-950 text-emerald-400 border border-emerald-800">
+                        <span className="inline-flex items-center leading-tight px-2 py-0.5 rounded-full text-xs bg-emerald-950 text-emerald-400 border border-emerald-800">
                           PO Advance
                         </span>
                       )}

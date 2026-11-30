@@ -179,7 +179,7 @@ const ActivityLogModal = ({ isOpen, onClose, log }) => {
                 </label>
                 <div className="flex items-center">
                   <span
-                    className={`px-2 py-1 text-xs font-semibold rounded-full ${
+                    className={`inline-flex items-center px-2 py-1 text-xs font-semibold rounded-full ${
                       log.action === "create"
                         ? "bg-green-500/20 text-green-400"
                         : log.action === "update"
