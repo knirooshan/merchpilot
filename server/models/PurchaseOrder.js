@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
 const purchaseOrderItemSchema = new mongoose.Schema(
   {
     product: {
@@ -47,6 +49,19 @@ const purchaseOrderSchema = new mongoose.Schema(
     discount: { type: Number, default: 0 },
     shippingCost: { type: Number, default: 0 },
     total: { type: Number, required: true, default: 0 },
+    payments: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "SupplierPayment",
+      },
+    ],
+    amountPaid: { type: Number, default: 0 },
+    balanceDue: { type: Number, default: 0 },
+    paymentStatus: {
+      type: String,
+      enum: ["unpaid", "partially_paid", "paid"],
+      default: "unpaid",
+    },
     status: {
       type: String,
       enum: [
@@ -78,6 +93,24 @@ const purchaseOrderSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+purchaseOrderSchema.pre("save", function (next) {
+  if (this.total !== undefined) {
+    this.total = round2(this.total);
+    this.amountPaid = round2(this.amountPaid || 0);
+    let balance = round2(this.total - this.amountPaid);
+    if (balance <= 0.005) {
+      balance = 0;
+      this.paymentStatus = this.total > 0 ? "paid" : "unpaid";
+    } else if (this.amountPaid > 0) {
+      this.paymentStatus = "partially_paid";
+    } else {
+      this.paymentStatus = "unpaid";
+    }
+    this.balanceDue = Math.max(0, balance);
+  }
+  next();
+});
 
 // Don't compile model here
 module.exports = purchaseOrderSchema;

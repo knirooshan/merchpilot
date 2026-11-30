@@ -274,7 +274,30 @@ function createTenantStore() {
   });
 
   const PurchaseOrder = createInMemoryCollection("PurchaseOrder", {
-    defaults: { status: "draft", editHistory: [] },
+    defaults: {
+      status: "draft",
+      payments: [],
+      amountPaid: 0,
+      balanceDue: 0,
+      paymentStatus: "unpaid",
+      editHistory: [],
+    },
+    onBeforeSave(doc) {
+      if (doc.total !== undefined) {
+        doc.total = round2(doc.total);
+        doc.amountPaid = round2(doc.amountPaid || 0);
+        let balance = round2(doc.total - doc.amountPaid);
+        if (balance <= 0.005) {
+          balance = 0;
+          doc.paymentStatus = doc.total > 0 ? "paid" : "unpaid";
+        } else if (doc.amountPaid > 0) {
+          doc.paymentStatus = "partially_paid";
+        } else {
+          doc.paymentStatus = "unpaid";
+        }
+        doc.balanceDue = Math.max(0, balance);
+      }
+    },
   });
 
   const GoodsReceivedNote = createInMemoryCollection("GoodsReceivedNote", {
@@ -282,6 +305,7 @@ function createTenantStore() {
       status: "draft",
       inventoryApplied: false,
       payments: [],
+      advanceApplied: 0,
       amountPaid: 0,
       balanceDue: 0,
       paymentStatus: "unpaid",
@@ -751,4 +775,199 @@ test("End-to-end PO -> partial GRNs -> inventory/costPrice -> supplier payments 
   });
   assert.equal(paymentsList.statusCode, 200);
   assert.equal(paymentsList.data.total, 0);
+});
+
+test("Advance payments on PO before receiving stock -> FIFO allocation to GRNs -> cancel/edit/delete sync", async () => {
+  const db = createTenantStore();
+
+  const vendor = await new db.Vendor({
+    name: "Advance Supplier Co",
+    email: "ap@advance.test",
+  }).save();
+
+  const product = await new db.Product({
+    name: "Packing Tape",
+    sku: "TAPE-01",
+    stockQuantity: 0,
+    costPrice: 5,
+  }).save();
+
+  // 1. Create PO for 10 units @ $20 = $200
+  const poRes = await callController(createPurchaseOrder, {
+    dbConnection: db,
+    body: {
+      vendor: vendor._id,
+      status: "sent",
+      items: [
+        {
+          product: product._id,
+          name: product.name,
+          sku: product.sku,
+          orderedQty: 10,
+          unitCost: 20,
+          taxRate: 0,
+        },
+      ],
+    },
+  });
+  assert.equal(poRes.statusCode, 201);
+  const po = poRes.data;
+  assert.equal(po.total, 200);
+  assert.equal(po.balanceDue, 200);
+  assert.equal(po.paymentStatus, "unpaid");
+
+  // 2. Record partial advance payment of $150 on the PO before any GRN exists
+  const advPayRes = await callController(createSupplierPayment, {
+    dbConnection: db,
+    body: {
+      purchaseOrderId: po._id,
+      amount: 150,
+      method: "Bank Transfer",
+      reference: "ADV-001",
+    },
+  });
+  assert.equal(advPayRes.statusCode, 201);
+  assert.equal(advPayRes.data.payment.grn, null);
+  assert.equal(advPayRes.data.purchaseOrder.amountPaid, 150);
+  assert.equal(advPayRes.data.purchaseOrder.balanceDue, 50);
+  assert.equal(advPayRes.data.purchaseOrder.paymentStatus, "partially_paid");
+
+  // Overpayment on PO rejected
+  const overPO = await callController(createSupplierPayment, {
+    dbConnection: db,
+    body: { purchaseOrderId: po._id, amount: 60 },
+  });
+  assert.equal(overPO.statusCode, 400);
+
+  // PO cannot be cancelled or deleted while payment exists
+  assert.equal(
+    (
+      await callController(updatePurchaseOrder, {
+        dbConnection: db,
+        params: { id: po._id },
+        body: { status: "cancelled" },
+      })
+    ).statusCode,
+    400,
+  );
+  assert.equal(
+    (
+      await callController(deletePurchaseOrder, {
+        dbConnection: db,
+        params: { id: po._id },
+      })
+    ).statusCode,
+    400,
+  );
+
+  // Report shows unapplied advance before GRN arrives
+  const preGrnReport = await getSupplierPayablesReport({ dbConnection: db });
+  assert.equal(preGrnReport.summary.advancePaid, 150);
+  assert.equal(preGrnReport.summary.totalBilled, 0);
+
+  // 3. Receive & confirm GRN #1 for 4 units ($80) -> advance covers all $80!
+  const grn1Res = await callController(createGRN, {
+    dbConnection: db,
+    body: {
+      purchaseOrder: po._id,
+      confirmNow: true,
+      items: [
+        {
+          poItemId: po.items[0]._id,
+          product: product._id,
+          name: product.name,
+          orderedQty: 10,
+          receivedQty: 4,
+          unitCost: 20,
+          taxRate: 0,
+        },
+      ],
+    },
+  });
+  assert.equal(grn1Res.statusCode, 201);
+  assert.equal(grn1Res.data.advanceApplied, 80);
+  assert.equal(grn1Res.data.amountPaid, 80);
+  assert.equal(grn1Res.data.balanceDue, 0);
+  assert.equal(grn1Res.data.paymentStatus, "paid");
+
+  // 4. Receive & confirm GRN #2 for 6 units ($120) -> remaining $70 advance applies FIFO, leaving $50 balanceDue
+  const grn2Res = await callController(createGRN, {
+    dbConnection: db,
+    body: {
+      purchaseOrder: po._id,
+      confirmNow: true,
+      items: [
+        {
+          poItemId: po.items[0]._id,
+          product: product._id,
+          name: product.name,
+          orderedQty: 10,
+          receivedQty: 6,
+          unitCost: 20,
+          taxRate: 0,
+        },
+      ],
+    },
+  });
+  assert.equal(grn2Res.statusCode, 201);
+  assert.equal(grn2Res.data.advanceApplied, 70);
+  assert.equal(grn2Res.data.amountPaid, 70);
+  assert.equal(grn2Res.data.balanceDue, 50);
+  assert.equal(grn2Res.data.paymentStatus, "partially_paid");
+
+  // Unapplied advance is now 0
+  const midReport = await getSupplierPayablesReport({ dbConnection: db });
+  assert.equal(midReport.summary.advancePaid, 0);
+  assert.equal(midReport.summary.totalBilled, 200);
+  assert.equal(midReport.summary.totalPaid, 150);
+  assert.equal(midReport.summary.totalOutstanding, 50);
+
+  // 5. Cancel GRN #1 (only had PO advance, no direct payments) -> allowed, and all $150 advance shifts to GRN #2 ($120 paid) leaving $30 unapplied!
+  const cancel1Res = await callController(cancelGRN, {
+    dbConnection: db,
+    params: { id: grn1Res.data._id },
+  });
+  assert.equal(cancel1Res.statusCode, 200);
+  const grn2AfterCancel1 = await db.GoodsReceivedNote.findById(grn2Res.data._id);
+  assert.equal(grn2AfterCancel1.advanceApplied, 120);
+  assert.equal(grn2AfterCancel1.balanceDue, 0);
+  assert.equal(grn2AfterCancel1.paymentStatus, "paid");
+
+  const postCancelReport = await getSupplierPayablesReport({ dbConnection: db });
+  assert.equal(postCancelReport.summary.advancePaid, 30);
+
+  const vendorSummary = await callController(getVendorSummary, {
+    dbConnection: db,
+    params: { id: vendor._id },
+  });
+  assert.equal(vendorSummary.data.stats.totalPaid, 150);
+  assert.equal(vendorSummary.data.stats.advancePaid, 30);
+
+  // 6. Edit PO advance payment down from $150 to $100 -> GRN #2 resyncs to $100 paid, $20 due
+  const editAdvRes = await callController(updateSupplierPayment, {
+    dbConnection: db,
+    params: { id: advPayRes.data.payment._id },
+    body: { amount: 100 },
+  });
+  assert.equal(editAdvRes.statusCode, 200);
+  assert.equal(editAdvRes.data.purchaseOrder.amountPaid, 100);
+  assert.equal(editAdvRes.data.purchaseOrder.balanceDue, 100);
+  const grn2AfterEdit = await db.GoodsReceivedNote.findById(grn2Res.data._id);
+  assert.equal(grn2AfterEdit.advanceApplied, 100);
+  assert.equal(grn2AfterEdit.balanceDue, 20);
+  assert.equal(grn2AfterEdit.paymentStatus, "partially_paid");
+
+  // 7. Delete PO advance payment -> PO and GRN #2 both revert to unpaid
+  const delAdvRes = await callController(deleteSupplierPayment, {
+    dbConnection: db,
+    params: { id: advPayRes.data.payment._id },
+  });
+  assert.equal(delAdvRes.statusCode, 200);
+  assert.equal(delAdvRes.data.purchaseOrder.amountPaid, 0);
+  assert.equal(delAdvRes.data.purchaseOrder.paymentStatus, "unpaid");
+  const grn2AfterDel = await db.GoodsReceivedNote.findById(grn2Res.data._id);
+  assert.equal(grn2AfterDel.advanceApplied, 0);
+  assert.equal(grn2AfterDel.amountPaid, 0);
+  assert.equal(grn2AfterDel.balanceDue, 120);
+  assert.equal(grn2AfterDel.paymentStatus, "unpaid");
 });

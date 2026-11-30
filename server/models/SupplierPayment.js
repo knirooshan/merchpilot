@@ -5,7 +5,7 @@ const supplierPaymentSchema = new mongoose.Schema(
     grn: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "GoodsReceivedNote",
-      required: true,
+      default: null,
     },
     purchaseOrder: {
       type: mongoose.Schema.Types.ObjectId,
@@ -44,6 +44,16 @@ const supplierPaymentSchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+supplierPaymentSchema.pre("validate", function (next) {
+  if (!this.grn && !this.purchaseOrder) {
+    this.invalidate(
+      "purchaseOrder",
+      "Either a GRN or a Purchase Order is required for a supplier payment",
+    );
+  }
+  next();
+});
 
 // Don't compile model here
 module.exports = supplierPaymentSchema;
