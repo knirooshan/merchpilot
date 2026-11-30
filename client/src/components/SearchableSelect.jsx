@@ -49,22 +49,56 @@ const SearchableSelect = ({
   const activeRequestRef = useRef(0);
   const hasLoadedInitialRef = useRef(false);
 
-  // Sync current label from selectedOption or initialLabel props if they change
+  // Sync current label from selectedOption, initialLabel, fixedOptions, or static options
   useEffect(() => {
     if (selectedOption?.label) {
       setCurrentLabel(selectedOption.label);
     } else if (initialLabel) {
       setCurrentLabel(initialLabel);
-    } else if (!value) {
-      setCurrentLabel("");
+    } else {
+      const fixedMatch = fixedOptions.find(
+        (opt) => String(opt.value) === String(value),
+      );
+      if (fixedMatch) {
+        setCurrentLabel(fixedMatch.label);
+        return;
+      }
+      if (Array.isArray(options)) {
+        const staticMatch = options.find(
+          (opt) => String(opt.value) === String(value),
+        );
+        if (staticMatch) {
+          setCurrentLabel(staticMatch.label);
+          return;
+        }
+      }
+      if (!value) {
+        setCurrentLabel("");
+      } else if (!loadOptions) {
+        setCurrentLabel("");
+      }
     }
-  }, [selectedOption, initialLabel, value]);
+  }, [selectedOption, initialLabel, value, fixedOptions, options, loadOptions]);
+
+  // Keep local options in sync when static options prop changes dynamically
+  useEffect(() => {
+    if (!loadOptions && Array.isArray(options)) {
+      setInitialOptions(options);
+      if (!searchTerm.trim()) {
+        setOptionsList(options);
+      }
+      hasLoadedInitialRef.current = true;
+    }
+  }, [options, loadOptions, searchTerm]);
 
   // If value is provided but label is unknown and fetchOptionById exists, fetch it
   useEffect(() => {
     let isCancelled = false;
+    const isFixed = fixedOptions.some(
+      (opt) => String(opt.value) === String(value),
+    );
 
-    if (value && !currentLabel && typeof fetchOptionById === "function") {
+    if (value && !isFixed && !currentLabel && typeof fetchOptionById === "function") {
       fetchOptionById(value)
         .then((opt) => {
           if (!isCancelled && opt) {
@@ -79,7 +113,7 @@ const SearchableSelect = ({
     return () => {
       isCancelled = true;
     };
-  }, [value, currentLabel, fetchOptionById]);
+  }, [value, currentLabel, fetchOptionById, fixedOptions]);
 
   // Load initial options (e.g. top 10)
   const fetchInitialOptions = useCallback(async () => {

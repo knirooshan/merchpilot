@@ -1,4 +1,5 @@
 import { Globe } from "lucide-react";
+import SearchableSelect from "./SearchableSelect";
 
 // Common international currencies
 const CURRENCIES = [
@@ -44,8 +45,7 @@ const CurrencySelector = ({ settings, currency, exchangeRate, onChange }) => {
       currency.code.toUpperCase() ===
       exchangeRate.baseCurrency.toUpperCase());
 
-  const handleCurrencyChange = (e) => {
-    const code = e.target.value;
+  const handleCurrencyChange = (code) => {
     if (
       !code ||
       code.toUpperCase() === baseCurrencyCode.toUpperCase() ||
@@ -66,6 +66,18 @@ const CurrencySelector = ({ settings, currency, exchangeRate, onChange }) => {
       });
     }
   };
+
+  const currencyOptions = [
+    {
+      value: baseCurrencyCode,
+      label: `${baseCurrencyCode} (Base - no conversion)`,
+      subtext: "Store base currency",
+    },
+    ...CURRENCIES.filter((c) => c.code !== baseCurrencyCode).map((c) => ({
+      value: c.code,
+      label: `${c.code} - ${c.name} (${c.symbol})`,
+    })),
+  ];
 
   const handleRateChange = (e) => {
     const rate = parseFloat(e.target.value) || "";
@@ -89,22 +101,17 @@ const CurrencySelector = ({ settings, currency, exchangeRate, onChange }) => {
         )}
       </div>
       <div className="flex gap-3 items-end flex-wrap">
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 min-w-[220px]">
           <label className="text-xs text-slate-500">Select currency</label>
-          <select
+          <SearchableSelect
             value={selectedCode}
-            onChange={handleCurrencyChange}
-            className="bg-slate-900 border border-slate-700 rounded px-2 py-1.5 text-white text-sm focus:outline-none focus:ring-1 focus:ring-blue-600 min-w-[180px]"
-          >
-            <option value={baseCurrencyCode}>
-              {baseCurrencyCode} (Base - no conversion)
-            </option>
-            {CURRENCIES.filter((c) => c.code !== baseCurrencyCode).map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} - {c.name} ({c.symbol})
-              </option>
-            ))}
-          </select>
+            options={currencyOptions}
+            onChange={(val) => handleCurrencyChange(val)}
+            placeholder="Select currency..."
+            searchPlaceholder="Search currency code or name..."
+            isClearable={false}
+            buttonClassName="py-1.5 px-2.5 text-sm"
+          />
         </div>
 
         {!isBaseCurrency && (

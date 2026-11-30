@@ -12,12 +12,14 @@ import SearchBar from "../components/SearchBar";
 import FilterBar from "../components/FilterBar";
 import Pagination from "../components/Pagination";
 import SupplierPaymentModal from "../components/SupplierPaymentModal";
+import SearchableSelect from "../components/SearchableSelect";
 import { useDebounce } from "../utils/useDebounce";
 import {
   invalidateOnGRNMutation,
   invalidateOnSupplierPaymentMutation,
 } from "../lib/queryInvalidation";
 import { canDelete } from "../utils/permissions";
+import { searchVendorsApi } from "../utils/selectHelpers";
 
 const GRN_STATUS_STYLES = {
   draft: "bg-slate-800 text-slate-300 border-slate-700",
@@ -43,6 +45,7 @@ const GRNs = () => {
   const [filters, setFilters] = useState({
     status: "all",
     paymentStatus: "all",
+    vendor: "all",
     overdueOnly: false,
     startDate: "",
     endDate: "",
@@ -62,6 +65,7 @@ const GRNs = () => {
     ...(filters.paymentStatus !== "all"
       ? { paymentStatus: filters.paymentStatus }
       : {}),
+    ...(filters.vendor !== "all" ? { vendor: filters.vendor } : {}),
     ...(filters.overdueOnly ? { overdueOnly: "true" } : {}),
     ...(filters.startDate ? { startDate: filters.startDate } : {}),
     ...(filters.endDate ? { endDate: filters.endDate } : {}),
@@ -134,6 +138,7 @@ const GRNs = () => {
     setFilters({
       status: "all",
       paymentStatus: "all",
+      vendor: "all",
       overdueOnly: false,
       startDate: "",
       endDate: "",
@@ -145,6 +150,7 @@ const GRNs = () => {
       search ||
         filters.status !== "all" ||
         filters.paymentStatus !== "all" ||
+        filters.vendor !== "all" ||
         filters.overdueOnly ||
         filters.startDate ||
         filters.endDate,
@@ -254,6 +260,23 @@ const GRNs = () => {
               <option value="partially_paid">Partially Paid</option>
               <option value="paid">Paid</option>
             </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-slate-400">Supplier:</label>
+            <SearchableSelect
+              value={filters.vendor}
+              onChange={(val) =>
+                setFilters({ ...filters, vendor: val || "all" })
+              }
+              loadOptions={(q) => searchVendorsApi(user?.token, q, 15)}
+              fixedOptions={[{ value: "all", label: "All Suppliers" }]}
+              placeholder="All Suppliers"
+              searchPlaceholder="Search suppliers..."
+              isClearable={false}
+              className="w-48"
+              buttonClassName="py-1 px-3 text-sm h-8"
+            />
           </div>
 
           <label className="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">

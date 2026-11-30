@@ -14,8 +14,54 @@ import {
 
 import MediaLibraryModal from "../components/MediaLibraryModal";
 import RichTextEditor from "../components/RichTextEditor";
+import SearchableSelect from "../components/SearchableSelect";
 
 import { toast } from "react-hot-toast";
+
+const TIMEZONE_OPTIONS = [
+  { value: "UTC", label: "UTC+0 - UTC (Coordinated Universal Time)" },
+  { value: "Europe/London", label: "UTC+0/+1 - London" },
+  { value: "Europe/Paris", label: "UTC+1/+2 - Paris, Berlin, Rome, Madrid" },
+  { value: "Europe/Helsinki", label: "UTC+2/+3 - Helsinki, Athens, Cairo" },
+  { value: "Europe/Moscow", label: "UTC+3 - Moscow, Nairobi" },
+  { value: "Asia/Dubai", label: "UTC+4 - Dubai, Abu Dhabi" },
+  { value: "Asia/Karachi", label: "UTC+5 - Karachi, Tashkent" },
+  { value: "Asia/Kolkata", label: "UTC+5:30 - India (IST)" },
+  { value: "Asia/Kathmandu", label: "UTC+5:45 - Kathmandu (Nepal)" },
+  { value: "Asia/Dhaka", label: "UTC+6 - Dhaka, Almaty" },
+  { value: "Asia/Rangoon", label: "UTC+6:30 - Yangon (Myanmar)" },
+  { value: "Asia/Bangkok", label: "UTC+7 - Bangkok, Jakarta, Hanoi" },
+  { value: "Asia/Singapore", label: "UTC+8 - Singapore, Kuala Lumpur, Beijing" },
+  { value: "Asia/Tokyo", label: "UTC+9 - Tokyo, Seoul" },
+  { value: "Australia/Darwin", label: "UTC+9:30 - Darwin (ACST)" },
+  { value: "Australia/Sydney", label: "UTC+10/+11 - Sydney, Melbourne (AEST)" },
+  { value: "Pacific/Auckland", label: "UTC+12/+13 - Auckland (NZST)" },
+  { value: "Pacific/Midway", label: "UTC-11 - Midway Island, Samoa" },
+  { value: "Pacific/Honolulu", label: "UTC-10 - Hawaii (HST)" },
+  { value: "America/Anchorage", label: "UTC-9/-8 - Anchorage (AKST)" },
+  { value: "America/Los_Angeles", label: "UTC-8/-7 - Los Angeles, Seattle (PST)" },
+  { value: "America/Denver", label: "UTC-7/-6 - Denver, Phoenix (MST)" },
+  { value: "America/Chicago", label: "UTC-6/-5 - Chicago, Mexico City (CST)" },
+  { value: "America/New_York", label: "UTC-5/-4 - New York, Toronto (EST)" },
+  { value: "America/Caracas", label: "UTC-4 - Caracas, La Paz" },
+  { value: "America/St_Johns", label: "UTC-3:30/-2:30 - St. John's (NST)" },
+  { value: "America/Sao_Paulo", label: "UTC-3/-2 - São Paulo, Buenos Aires" },
+  { value: "Atlantic/South_Georgia", label: "UTC-2 - South Georgia" },
+  { value: "Atlantic/Azores", label: "UTC-1/0 - Azores" },
+];
+
+const CURRENCY_OPTIONS = [
+  { value: "USD", label: "USD - US Dollar" },
+  { value: "EUR", label: "EUR - Euro" },
+  { value: "GBP", label: "GBP - British Pound" },
+  { value: "INR", label: "INR - Indian Rupee" },
+  { value: "AUD", label: "AUD - Australian Dollar" },
+  { value: "CAD", label: "CAD - Canadian Dollar" },
+  { value: "JPY", label: "JPY - Japanese Yen" },
+  { value: "CNY", label: "CNY - Chinese Yuan" },
+  { value: "AED", label: "AED - UAE Dirham" },
+  { value: "LKR", label: "LKR - Sri Lankan Rupee" },
+];
 
 const Settings = () => {
   const queryClient = useQueryClient();
@@ -538,83 +584,23 @@ const Settings = () => {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-sm font-medium text-slate-300">
+              <label className="block text-sm font-medium text-slate-300 mb-1">
                 Timezone
               </label>
-              <select
+              <SearchableSelect
                 name="timezone"
                 value={formData.dateTime?.timezone || "UTC"}
-                onChange={(e) => handleChange(e, "dateTime")}
-                className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
-              >
-                <option value="UTC">
-                  UTC+0 - UTC (Coordinated Universal Time)
-                </option>
-                <option value="Europe/London">UTC+0/+1 - London</option>
-                <option value="Europe/Paris">
-                  UTC+1/+2 - Paris, Berlin, Rome, Madrid
-                </option>
-                <option value="Europe/Helsinki">
-                  UTC+2/+3 - Helsinki, Athens, Cairo
-                </option>
-                <option value="Europe/Moscow">UTC+3 - Moscow, Nairobi</option>
-                <option value="Asia/Dubai">UTC+4 - Dubai, Abu Dhabi</option>
-                <option value="Asia/Karachi">UTC+5 - Karachi, Tashkent</option>
-                <option value="Asia/Kolkata">UTC+5:30 - India (IST)</option>
-                <option value="Asia/Kathmandu">
-                  UTC+5:45 - Kathmandu (Nepal)
-                </option>
-                <option value="Asia/Dhaka">UTC+6 - Dhaka, Almaty</option>
-                <option value="Asia/Rangoon">
-                  UTC+6:30 - Yangon (Myanmar)
-                </option>
-                <option value="Asia/Bangkok">
-                  UTC+7 - Bangkok, Jakarta, Hanoi
-                </option>
-                <option value="Asia/Singapore">
-                  UTC+8 - Singapore, Kuala Lumpur, Beijing
-                </option>
-                <option value="Asia/Tokyo">UTC+9 - Tokyo, Seoul</option>
-                <option value="Australia/Darwin">
-                  UTC+9:30 - Darwin (ACST)
-                </option>
-                <option value="Australia/Sydney">
-                  UTC+10/+11 - Sydney, Melbourne (AEST)
-                </option>
-                <option value="Pacific/Auckland">
-                  UTC+12/+13 - Auckland (NZST)
-                </option>
-                <option value="Pacific/Midway">
-                  UTC-11 - Midway Island, Samoa
-                </option>
-                <option value="Pacific/Honolulu">UTC-10 - Hawaii (HST)</option>
-                <option value="America/Anchorage">
-                  UTC-9/-8 - Anchorage (AKST)
-                </option>
-                <option value="America/Los_Angeles">
-                  UTC-8/-7 - Los Angeles, Seattle (PST)
-                </option>
-                <option value="America/Denver">
-                  UTC-7/-6 - Denver, Phoenix (MST)
-                </option>
-                <option value="America/Chicago">
-                  UTC-6/-5 - Chicago, Mexico City (CST)
-                </option>
-                <option value="America/New_York">
-                  UTC-5/-4 - New York, Toronto (EST)
-                </option>
-                <option value="America/Caracas">UTC-4 - Caracas, La Paz</option>
-                <option value="America/St_Johns">
-                  UTC-3:30/-2:30 - St. John&apos;s (NST)
-                </option>
-                <option value="America/Sao_Paulo">
-                  UTC-3/-2 - São Paulo, Buenos Aires
-                </option>
-                <option value="Atlantic/South_Georgia">
-                  UTC-2 - South Georgia
-                </option>
-                <option value="Atlantic/Azores">UTC-1/0 - Azores</option>
-              </select>
+                options={TIMEZONE_OPTIONS}
+                onChange={(val) =>
+                  handleChange(
+                    { target: { name: "timezone", value: val || "UTC" } },
+                    "dateTime",
+                  )
+                }
+                placeholder="Select timezone..."
+                searchPlaceholder="Search timezone or city..."
+                isClearable={false}
+              />
               <p className="mt-1 text-xs text-slate-400">
                 Used by the server for date range filtering. Defaults to UTC if
                 not set.
@@ -931,26 +917,23 @@ const Settings = () => {
           </h2>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
             <div>
-              <label className="block text-sm font-medium text-slate-300">
+              <label className="block text-sm font-medium text-slate-300 mb-1">
                 Currency Code
               </label>
-              <select
+              <SearchableSelect
                 name="code"
                 value={formData.currency.code}
-                onChange={(e) => handleChange(e, "currency")}
-                className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
-              >
-                <option value="USD">USD - US Dollar</option>
-                <option value="EUR">EUR - Euro</option>
-                <option value="GBP">GBP - British Pound</option>
-                <option value="INR">INR - Indian Rupee</option>
-                <option value="AUD">AUD - Australian Dollar</option>
-                <option value="CAD">CAD - Canadian Dollar</option>
-                <option value="JPY">JPY - Japanese Yen</option>
-                <option value="CNY">CNY - Chinese Yuan</option>
-                <option value="AED">AED - UAE Dirham</option>
-                <option value="LKR">LKR - Sri Lankan Rupee</option>
-              </select>
+                options={CURRENCY_OPTIONS}
+                onChange={(val) =>
+                  handleChange(
+                    { target: { name: "code", value: val || "USD" } },
+                    "currency",
+                  )
+                }
+                placeholder="Select currency..."
+                searchPlaceholder="Search currency..."
+                isClearable={false}
+              />
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-300">

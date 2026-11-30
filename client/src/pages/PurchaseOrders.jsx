@@ -11,9 +11,11 @@ import { formatDate } from "../utils/date";
 import SearchBar from "../components/SearchBar";
 import FilterBar from "../components/FilterBar";
 import Pagination from "../components/Pagination";
+import SearchableSelect from "../components/SearchableSelect";
 import { useDebounce } from "../utils/useDebounce";
 import { invalidateOnPOMutation } from "../lib/queryInvalidation";
 import { canDelete } from "../utils/permissions";
+import { searchVendorsApi } from "../utils/selectHelpers";
 
 const PO_STATUS_STYLES = {
   draft: "bg-slate-800 text-slate-300 border-slate-700",
@@ -35,6 +37,7 @@ const PurchaseOrders = () => {
   const [pageSize, setPageSize] = useState(15);
   const [filters, setFilters] = useState({
     status: "all",
+    vendor: "all",
     startDate: "",
     endDate: "",
   });
@@ -48,6 +51,7 @@ const PurchaseOrders = () => {
     limit: pageSize,
     ...(debouncedSearch?.trim() ? { search: debouncedSearch.trim() } : {}),
     ...(filters.status !== "all" ? { status: filters.status } : {}),
+    ...(filters.vendor !== "all" ? { vendor: filters.vendor } : {}),
     ...(filters.startDate ? { startDate: filters.startDate } : {}),
     ...(filters.endDate ? { endDate: filters.endDate } : {}),
   };
@@ -101,11 +105,17 @@ const PurchaseOrders = () => {
 
   const resetFilters = () => {
     setSearch("");
-    setFilters({ status: "all", startDate: "", endDate: "" });
+    setFilters({ status: "all", vendor: "all", startDate: "", endDate: "" });
   };
 
   const hasActiveFilters = () =>
-    Boolean(search || filters.status !== "all" || filters.startDate || filters.endDate);
+    Boolean(
+      search ||
+        filters.status !== "all" ||
+        filters.vendor !== "all" ||
+        filters.startDate ||
+        filters.endDate,
+    );
 
   if (isLoading)
     return <div className="text-white">Loading purchase orders...</div>;
@@ -174,6 +184,23 @@ const PurchaseOrders = () => {
               <option value="received">Received</option>
               <option value="cancelled">Cancelled</option>
             </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-slate-400">Supplier:</label>
+            <SearchableSelect
+              value={filters.vendor}
+              onChange={(val) =>
+                setFilters({ ...filters, vendor: val || "all" })
+              }
+              loadOptions={(q) => searchVendorsApi(user?.token, q, 15)}
+              fixedOptions={[{ value: "all", label: "All Suppliers" }]}
+              placeholder="All Suppliers"
+              searchPlaceholder="Search suppliers..."
+              isClearable={false}
+              className="w-48"
+              buttonClassName="py-1 px-3 text-sm h-8"
+            />
           </div>
 
           <div className="flex items-center gap-2">
