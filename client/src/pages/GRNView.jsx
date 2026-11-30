@@ -157,7 +157,7 @@ const GRNView = () => {
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold text-white">{grn.grnNumber}</h1>
               <span
-                className={`px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
+                className={`inline-flex items-center leading-tight px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
                   GRN_STATUS_STYLES[grn.status] || GRN_STATUS_STYLES.draft
                 }`}
               >
@@ -165,7 +165,7 @@ const GRNView = () => {
               </span>
               {grn.status === "confirmed" && (
                 <span
-                  className={`px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
+                  className={`inline-flex items-center leading-tight px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
                     PAY_STATUS_STYLES[grnPayStatus] ||
                     PAY_STATUS_STYLES.unpaid
                   }`}

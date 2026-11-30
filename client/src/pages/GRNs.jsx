@@ -387,7 +387,7 @@ const GRNs = () => {
                         >
                           {grn.grnNumber}
                         </Link>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-slate-500 mt-0.5">
                           {formatDate(grn.receivedDate, settings)}
                         </div>
                       </td>
@@ -412,7 +412,7 @@ const GRNs = () => {
                         </div>
                         {grn.dueDate && (
                           <div
-                            className={`text-xs ${
+                            className={`text-xs mt-0.5 ${
                               isOverdue ? "text-red-400 font-semibold" : "text-slate-500"
                             }`}
                           >
@@ -435,29 +435,27 @@ const GRNs = () => {
                           {formatCurrency(grnBalanceDue, settings)}
                         </span>
                       </td>
-                      <td className="px-5 py-4 whitespace-nowrap text-xs space-y-1">
-                        <div>
+                      <td className="px-5 py-4 whitespace-nowrap text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`px-2 py-0.5 rounded-full border capitalize font-medium ${
+                            className={`inline-flex items-center leading-tight px-2.5 py-0.5 rounded-full border capitalize font-medium ${
                               GRN_STATUS_STYLES[grn.status] ||
                               GRN_STATUS_STYLES.draft
                             }`}
                           >
                             {grn.status}
                           </span>
-                        </div>
-                        {grn.status === "confirmed" && (
-                          <div>
+                          {grn.status === "confirmed" && (
                             <span
-                              className={`px-2 py-0.5 rounded-full border capitalize font-medium ${
+                              className={`inline-flex items-center leading-tight px-2.5 py-0.5 rounded-full border capitalize font-medium ${
                                 PAY_STATUS_STYLES[grnPayStatus] ||
                                 PAY_STATUS_STYLES.unpaid
                               }`}
                             >
                               {grnPayStatus.replace("_", " ")}
                             </span>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap text-right text-sm">
                         <div className="inline-flex items-center gap-1.5">

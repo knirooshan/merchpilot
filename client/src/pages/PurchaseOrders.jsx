@@ -317,7 +317,7 @@ const PurchaseOrders = () => {
                           {po.poNumber}
                         </Link>
                         {po.reference && (
-                          <div className="text-xs text-slate-500 font-normal">
+                          <div className="text-xs text-slate-500 font-normal mt-0.5">
                             Ref: {po.reference}
                           </div>
                         )}
@@ -338,34 +338,32 @@ const PurchaseOrders = () => {
                           {formatCurrency(po.total || 0, settings)}
                         </div>
                         {balanceDue > 0 && po.status !== "cancelled" && (
-                          <div className="text-xs text-amber-400">
+                          <div className="text-xs text-amber-400 mt-0.5">
                             Due: {formatCurrency(balanceDue, settings)}
                           </div>
                         )}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-xs space-y-1">
-                        <div>
+                      <td className="px-6 py-4 whitespace-nowrap text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full border capitalize font-medium ${
+                            className={`inline-flex items-center leading-tight px-2.5 py-0.5 rounded-full border capitalize font-medium ${
                               PO_STATUS_STYLES[po.status] ||
                               PO_STATUS_STYLES.draft
                             }`}
                           >
                             {(po.status || "draft").replace("_", " ")}
                           </span>
-                        </div>
-                        {po.status !== "cancelled" && (
-                          <div>
+                          {po.status !== "cancelled" && (
                             <span
-                              className={`px-2 py-0.5 rounded-full border capitalize font-medium ${
+                              className={`inline-flex items-center leading-tight px-2.5 py-0.5 rounded-full border capitalize font-medium ${
                                 PAY_STATUS_STYLES[payStatus] ||
                                 PAY_STATUS_STYLES.unpaid
                               }`}
                             >
                               {payStatus.replace("_", " ")}
                             </span>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
                         <div className="inline-flex items-center gap-2">

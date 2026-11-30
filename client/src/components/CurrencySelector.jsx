@@ -95,7 +95,7 @@ const CurrencySelector = ({ settings, currency, exchangeRate, onChange }) => {
         <Globe className="h-4 w-4 text-slate-400 flex-shrink-0" />
         <span className="text-sm font-medium text-slate-300">Currency</span>
         {!isBaseCurrency && (
-          <span className="text-xs bg-blue-900 text-blue-300 px-2 py-0.5 rounded-full">
+          <span className="inline-flex items-center text-xs bg-blue-900 text-blue-300 px-2 py-0.5 rounded-full">
             Foreign
           </span>
         )}

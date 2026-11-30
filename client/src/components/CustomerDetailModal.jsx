@@ -101,7 +101,7 @@ const StatusBadge = ({ status }) => {
   };
   return (
     <span
-      className={`px-2 py-0.5 rounded-full text-xs font-medium capitalize ${palette[status] || "bg-slate-700 text-slate-300"}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium capitalize ${palette[status] || "bg-slate-700 text-slate-300"}`}
     >
       {status?.replace(/_/g, " ")}
     </span>

@@ -290,7 +290,7 @@ const DeliveryTracking = () => {
                 Active Deliveries
               </h3>
               {queueTotal > 0 && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-900/60 text-blue-300 border border-blue-800">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-900/60 text-blue-300 border border-blue-800">
                   {queueTotal} total
                 </span>
               )}
@@ -487,7 +487,7 @@ const DeliveryTracking = () => {
                         Status
                       </span>
                       <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold ${getStatusColor(searchResult.status)}`}
+                        className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold ${getStatusColor(searchResult.status)}`}
                       >
                         {searchResult.status.replace("_", " ").toUpperCase()}
                       </span>
