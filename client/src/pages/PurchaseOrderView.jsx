@@ -177,19 +177,18 @@ const PurchaseOrderView = () => {
 
   const canReceive = ["draft", "sent", "partially_received"].includes(po.status);
   const canEdit = ["draft", "sent"].includes(po.status);
-  const poBalanceDue =
-    po.balanceDue !== undefined
-      ? po.balanceDue
-      : Math.max(0, (po.total || 0) - (po.amountPaid || 0));
+  const poBalanceDue = Math.max(
+    0,
+    Math.round(((po.total || 0) - (po.amountPaid || 0)) * 100) / 100,
+  );
   const canRecordPayment =
     !["cancelled", "deleted"].includes(po.status) && poBalanceDue > 0;
   const poPaymentStatus =
-    po.paymentStatus ||
-    (poBalanceDue <= 0.005 && (po.total || 0) > 0
+    poBalanceDue <= 0.005 && (po.total || 0) > 0
       ? "paid"
       : (po.amountPaid || 0) > 0
         ? "partially_paid"
-        : "unpaid");
+        : "unpaid";
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">

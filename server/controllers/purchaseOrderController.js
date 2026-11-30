@@ -9,6 +9,28 @@ const { generatePONumber } = require("../utils/sequenceUtils");
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
+function withComputedPaymentFields(doc) {
+  if (!doc) return doc;
+  const obj = typeof doc.toObject === "function" ? doc.toObject() : { ...doc };
+  const total = round2(obj.total || 0);
+  const amountPaid = round2(obj.amountPaid || 0);
+  let balanceDue = Math.max(0, round2(total - amountPaid));
+  let paymentStatus = "unpaid";
+  if (balanceDue <= 0.005) {
+    balanceDue = 0;
+    paymentStatus = total > 0 ? "paid" : "unpaid";
+  } else if (amountPaid > 0) {
+    paymentStatus = "partially_paid";
+  }
+  return {
+    ...obj,
+    total,
+    amountPaid,
+    balanceDue,
+    paymentStatus,
+  };
+}
+
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function buildVendorInfo(vendorDoc) {
@@ -151,7 +173,7 @@ const getPurchaseOrders = async (req, res) => {
       const pos = await PurchaseOrder.find(filter)
         .populate("vendor", "name email phone address contactPerson")
         .sort({ createdAt: -1 });
-      return res.json(pos);
+      return res.json(pos.map(withComputedPaymentFields));
     }
 
     const currentPage = Math.max(1, Number(page || pageNumber) || 1);
@@ -165,7 +187,7 @@ const getPurchaseOrders = async (req, res) => {
       .skip((currentPage - 1) * perPage);
 
     res.json({
-      data: pos,
+      data: pos.map(withComputedPaymentFields),
       total,
       page: currentPage,
       pages: Math.ceil(total / perPage) || 1,
@@ -211,8 +233,8 @@ const getPurchaseOrderById = async (req, res) => {
     ]);
 
     res.json({
-      ...po.toObject(),
-      grns,
+      ...withComputedPaymentFields(po),
+      grns: grns.map(withComputedPaymentFields),
       payments,
     });
   } catch (error) {

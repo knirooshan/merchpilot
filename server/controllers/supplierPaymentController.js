@@ -154,10 +154,9 @@ const createSupplierPayment = async (req, res) => {
         });
       }
 
-      const balanceDue = round2(
-        grn.balanceDue !== undefined
-          ? grn.balanceDue
-          : (grn.total || 0) - (grn.amountPaid || 0),
+      const balanceDue = Math.max(
+        0,
+        round2((grn.total || 0) - (grn.amountPaid || 0)),
       );
       if (numericAmount > balanceDue + 0.01) {
         return res.status(400).json({
@@ -198,10 +197,9 @@ const createSupplierPayment = async (req, res) => {
       });
     }
 
-    const poBalanceDue = round2(
-      po.balanceDue !== undefined
-        ? po.balanceDue
-        : (po.total || 0) - (po.amountPaid || 0),
+    const poBalanceDue = Math.max(
+      0,
+      round2((po.total || 0) - (po.amountPaid || 0)),
     );
     if (numericAmount > poBalanceDue + 0.01) {
       return res.status(400).json({
@@ -256,10 +254,10 @@ const updateSupplierPayment = async (req, res) => {
             .status(400)
             .json({ message: "Payment amount must be greater than 0" });
         }
-        const currentBalance =
-          grn.balanceDue !== undefined
-            ? grn.balanceDue
-            : Math.max(0, round2((grn.total || 0) - (grn.amountPaid || 0)));
+        const currentBalance = Math.max(
+          0,
+          round2((grn.total || 0) - (grn.amountPaid || 0)),
+        );
         const maxAllowed = round2(currentBalance + (payment.amount || 0));
         if (numericAmount > maxAllowed + 0.01) {
           return res.status(400).json({
@@ -282,10 +280,10 @@ const updateSupplierPayment = async (req, res) => {
             .status(400)
             .json({ message: "Payment amount must be greater than 0" });
         }
-        const currentBalance =
-          po.balanceDue !== undefined
-            ? po.balanceDue
-            : Math.max(0, round2((po.total || 0) - (po.amountPaid || 0)));
+        const currentBalance = Math.max(
+          0,
+          round2((po.total || 0) - (po.amountPaid || 0)),
+        );
         const maxAllowed = round2(currentBalance + (payment.amount || 0));
         if (numericAmount > maxAllowed + 0.01) {
           return res.status(400).json({

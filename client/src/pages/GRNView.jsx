@@ -125,9 +125,20 @@ const GRNView = () => {
   if (isLoading) return <div className="text-white">Loading GRN...</div>;
   if (!grn) return <div className="text-white">GRN not found</div>;
 
+  const grnBalanceDue = Math.max(
+    0,
+    Math.round(((grn.total || 0) - (grn.amountPaid || 0)) * 100) / 100,
+  );
+  const grnPayStatus =
+    grnBalanceDue <= 0.005 && (grn.total || 0) > 0
+      ? "paid"
+      : (grn.amountPaid || 0) > 0
+        ? "partially_paid"
+        : "unpaid";
+
   const isOverdue =
     grn.status === "confirmed" &&
-    (grn.balanceDue || 0) > 0 &&
+    grnBalanceDue > 0 &&
     grn.dueDate &&
     new Date(grn.dueDate) < new Date();
 
@@ -155,11 +166,11 @@ const GRNView = () => {
               {grn.status === "confirmed" && (
                 <span
                   className={`px-2.5 py-0.5 text-xs rounded-full border capitalize font-medium ${
-                    PAY_STATUS_STYLES[grn.paymentStatus] ||
+                    PAY_STATUS_STYLES[grnPayStatus] ||
                     PAY_STATUS_STYLES.unpaid
                   }`}
                 >
-                  {(grn.paymentStatus || "unpaid").replace("_", " ")}
+                  {grnPayStatus.replace("_", " ")}
                 </span>
               )}
               {grn.inventoryApplied && (
@@ -216,7 +227,7 @@ const GRNView = () => {
             </>
           )}
 
-          {grn.status === "confirmed" && (grn.balanceDue || 0) > 0 && (
+          {grn.status === "confirmed" && grnBalanceDue > 0 && (
             <button
               onClick={() => {
                 setEditingPayment(null);
@@ -351,10 +362,10 @@ const GRNView = () => {
             <span className="text-white">Balance Due:</span>
             <span
               className={
-                (grn.balanceDue || 0) > 0 ? "text-amber-400" : "text-green-400"
+                grnBalanceDue > 0 ? "text-amber-400" : "text-green-400"
               }
             >
-              {formatCurrency(grn.balanceDue || 0, settings)}
+              {formatCurrency(grnBalanceDue, settings)}
             </span>
           </div>
         </div>
@@ -509,7 +520,7 @@ const GRNView = () => {
           setEditingPayment(null);
         }}
         grn={grn}
-        totalDue={grn.balanceDue || 0}
+        totalDue={grnBalanceDue}
         initialData={editingPayment}
         isSaving={savePaymentMutation.isPending}
         onSave={(payload) => savePaymentMutation.mutate(payload)}
