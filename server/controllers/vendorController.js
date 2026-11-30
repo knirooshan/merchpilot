@@ -131,23 +131,58 @@ const deleteVendor = async (req, res) => {
   }
 };
 
-// @desc    Get full vendor summary (expenses, stats, category breakdown)
+// @desc    Get full vendor summary (expenses, POs, GRNs, supplier payments, stats)
 // @route   GET /api/vendors/:id/summary
 // @access  Private
 const getVendorSummary = async (req, res) => {
   try {
-    const { Vendor, Expense } = getTenantModels(req.dbConnection);
+    const {
+      Vendor,
+      Expense,
+      PurchaseOrder,
+      GoodsReceivedNote,
+      SupplierPayment,
+    } = getTenantModels(req.dbConnection);
 
     const vendor = await Vendor.findById(req.params.id);
     if (!vendor) {
       return res.status(404).json({ message: "Vendor not found" });
     }
 
-    const expenses = await Expense.find({ vendor: req.params.id }).sort({
-      date: -1,
-    });
+    const [expenses, purchaseOrders, grns, supplierPayments] =
+      await Promise.all([
+        Expense.find({ vendor: req.params.id, status: { $ne: "deleted" } }).sort({
+          date: -1,
+        }),
+        PurchaseOrder.find({
+          vendor: req.params.id,
+          status: { $ne: "deleted" },
+        })
+          .sort({ poDate: -1, createdAt: -1 })
+          .lean(),
+        GoodsReceivedNote.find({
+          vendor: req.params.id,
+          status: "confirmed",
+        })
+          .populate("purchaseOrder", "poNumber")
+          .sort({ receivedDate: -1, createdAt: -1 })
+          .lean(),
+        SupplierPayment.find({
+          vendor: req.params.id,
+          status: "active",
+        })
+          .populate("grn", "grnNumber supplierInvoiceNumber")
+          .sort({ date: -1, createdAt: -1 })
+          .lean(),
+      ]);
 
     const totalAmount = expenses.reduce((s, e) => s + (e.amount || 0), 0);
+    const totalPurchases = grns.reduce((s, g) => s + (g.total || 0), 0);
+    const totalPaid = grns.reduce((s, g) => s + (g.amountPaid || 0), 0);
+    const outstandingPayable = grns.reduce(
+      (s, g) => s + (g.balanceDue || 0),
+      0,
+    );
 
     const categoryBreakdown = {};
     expenses.forEach((e) => {
@@ -158,16 +193,24 @@ const getVendorSummary = async (req, res) => {
     res.json({
       vendor,
       expenses,
+      purchaseOrders,
+      grns,
+      supplierPayments,
       stats: {
         totalExpenses: expenses.length,
         totalAmount,
         categoryBreakdown,
+        poCount: purchaseOrders.length,
+        grnCount: grns.length,
+        totalPurchases,
+        totalPaid,
+        outstandingPayable,
       },
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
-}
+};
 
 // @desc    Get single vendor
 // @route   GET /api/vendors/:id

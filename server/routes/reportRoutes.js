@@ -6,6 +6,7 @@ const {
   getProfitLossReport,
   getOutstandingSummary,
   getTaxSummaryReport,
+  getPayablesReport,
 } = require("../controllers/reportController");
 const { protect, authorize } = require("../middleware/authMiddleware");
 
@@ -16,5 +17,6 @@ router.get("/sales", getSalesReport);
 router.get("/profit-loss", getProfitLossReport);
 router.get("/outstanding", getOutstandingSummary);
 router.get("/tax", getTaxSummaryReport);
+router.get("/payables", getPayablesReport);
 
 module.exports = router;

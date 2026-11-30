@@ -13,6 +13,9 @@ const QuotationSchema = require("./Quotation");
 const SettingsSchema = require("./Settings");
 const UserSchema = require("./User");
 const VendorSchema = require("./Vendor");
+const PurchaseOrderSchema = require("./PurchaseOrder");
+const GoodsReceivedNoteSchema = require("./GoodsReceivedNote");
+const SupplierPaymentSchema = require("./SupplierPayment");
 const auditPlugin = require("./plugins/auditPlugin");
 
 // Apply audit plugin to all schemas except ActivityLog
@@ -30,6 +33,9 @@ const auditPlugin = require("./plugins/auditPlugin");
   SettingsSchema,
   UserSchema,
   VendorSchema,
+  PurchaseOrderSchema,
+  GoodsReceivedNoteSchema,
+  SupplierPaymentSchema,
 ].forEach((schema) => {
   schema.plugin(auditPlugin);
 });
@@ -70,6 +76,15 @@ const getTenantModels = (connection) => {
     User: connection.models.User || connection.model("User", UserSchema),
     Vendor:
       connection.models.Vendor || connection.model("Vendor", VendorSchema),
+    PurchaseOrder:
+      connection.models.PurchaseOrder ||
+      connection.model("PurchaseOrder", PurchaseOrderSchema),
+    GoodsReceivedNote:
+      connection.models.GoodsReceivedNote ||
+      connection.model("GoodsReceivedNote", GoodsReceivedNoteSchema),
+    SupplierPayment:
+      connection.models.SupplierPayment ||
+      connection.model("SupplierPayment", SupplierPaymentSchema),
   };
 };
 

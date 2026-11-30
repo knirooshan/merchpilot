@@ -90,6 +90,16 @@ export const ENDPOINTS = {
   VENDOR_BY_ID: (id) => `${API_URL}/vendors/${id}`,
   VENDOR_SUMMARY: (id) => `${API_URL}/vendors/${id}/summary`,
 
+  // Purchase Orders & GRNs & Supplier Payments
+  PURCHASE_ORDERS: `${API_URL}/purchase-orders`,
+  PURCHASE_ORDER_BY_ID: (id) => `${API_URL}/purchase-orders/${id}`,
+  GRNS: `${API_URL}/grns`,
+  GRN_BY_ID: (id) => `${API_URL}/grns/${id}`,
+  GRN_CONFIRM: (id) => `${API_URL}/grns/${id}/confirm`,
+  GRN_CANCEL: (id) => `${API_URL}/grns/${id}/cancel`,
+  SUPPLIER_PAYMENTS: `${API_URL}/supplier-payments`,
+  SUPPLIER_PAYMENT_BY_ID: (id) => `${API_URL}/supplier-payments/${id}`,
+
   // Settings
   SETTINGS: `${API_URL}/settings`,
   ADMIN_SETTINGS: `${API_URL}/admin/settings`,
@@ -101,6 +111,7 @@ export const ENDPOINTS = {
   REPORTS_PROFIT_LOSS: `${API_URL}/reports/profit-loss`,
   REPORTS_OUTSTANDING: `${API_URL}/reports/outstanding`,
   REPORTS_TAX: `${API_URL}/reports/tax`,
+  REPORTS_PAYABLES: `${API_URL}/reports/payables`,
 
   // Images
   IMAGES_TO_BASE64: `${API_URL}/images/to-base64`,

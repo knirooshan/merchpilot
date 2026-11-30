@@ -212,6 +212,60 @@ async function generateQuotationNumber(
   );
 }
 
+/**
+ * Generate atomic sequential Purchase Order Number: PO-YYYY-0001
+ */
+async function generatePONumber(
+  Counter,
+  PurchaseOrder,
+  poDate,
+  timezone = "UTC",
+) {
+  const tz = getSafeTimezone(timezone);
+  const ymd = formatDateYMDInTimezone(
+    poDate ? new Date(poDate) : new Date(),
+    tz,
+  );
+  const year = ymd.slice(0, 4);
+  const key = `po_${year}`;
+
+  return getUniqueSequence(
+    Counter,
+    key,
+    PurchaseOrder,
+    "poNumber",
+    `^PO-${year}-`,
+    (seq) => `PO-${year}-${seq.toString().padStart(4, "0")}`,
+  );
+}
+
+/**
+ * Generate atomic sequential GRN Number: GRN-YYYY-0001
+ */
+async function generateGRNNumber(
+  Counter,
+  GoodsReceivedNote,
+  receivedDate,
+  timezone = "UTC",
+) {
+  const tz = getSafeTimezone(timezone);
+  const ymd = formatDateYMDInTimezone(
+    receivedDate ? new Date(receivedDate) : new Date(),
+    tz,
+  );
+  const year = ymd.slice(0, 4);
+  const key = `grn_${year}`;
+
+  return getUniqueSequence(
+    Counter,
+    key,
+    GoodsReceivedNote,
+    "grnNumber",
+    `^GRN-${year}-`,
+    (seq) => `GRN-${year}-${seq.toString().padStart(4, "0")}`,
+  );
+}
+
 module.exports = {
   findMaxNumericSuffix,
   getNextSequence,
@@ -220,4 +274,6 @@ module.exports = {
   generateTaxInvoiceNumber,
   generateCreditNoteNumber,
   generateQuotationNumber,
+  generatePONumber,
+  generateGRNNumber,
 };

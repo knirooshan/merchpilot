@@ -54,6 +54,9 @@ async function start() {
   app.use("/api/vendors", require("./routes/vendorRoutes"));
   app.use("/api/activity-logs", require("./routes/activityLogRoutes"));
   app.use("/api/payments", require("./routes/paymentRoutes"));
+  app.use("/api/purchase-orders", require("./routes/purchaseOrderRoutes"));
+  app.use("/api/grns", require("./routes/grnRoutes"));
+  app.use("/api/supplier-payments", require("./routes/supplierPaymentRoutes"));
   app.use("/api/tenants", require("./routes/tenantRoutes"));
   app.use("/api/admin/settings", require("./routes/adminSettingsRoutes"));
   app.use("/api/media", require("./routes/mediaRoutes"));
