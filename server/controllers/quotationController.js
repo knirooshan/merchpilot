@@ -1,5 +1,7 @@
 const { getTenantModels } = require("../models/tenantModels");
 const { parseStartOfDay, parseEndOfDay, getTenantTimezone } = require("../utils/dateUtils");
+const { getSafeTimezone } = require("../services/reportingService");
+const { generateQuotationNumber } = require("../utils/sequenceUtils");
 
 // @desc    Get all quotations (with optional server-side search, filters, and pagination)
 // @route   GET /api/quotations
@@ -128,7 +130,7 @@ const getQuotationById = async (req, res) => {
 // @access  Private
 const createQuotation = async (req, res) => {
   try {
-    const { Quotation } = getTenantModels(req.dbConnection);
+    const { Quotation, Counter } = getTenantModels(req.dbConnection);
     const {
       customer,
       items,
@@ -146,7 +148,16 @@ const createQuotation = async (req, res) => {
       exchangeRate,
     } = req.body;
 
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const quotationNumber = await generateQuotationNumber(
+      Counter,
+      Quotation,
+      quotationDate,
+      timezone,
+    );
+
     const quotation = new Quotation({
+      quotationNumber,
       customer,
       items,
       subtotal,

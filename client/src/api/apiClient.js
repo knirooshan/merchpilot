@@ -75,6 +75,16 @@ apiClient.interceptors.response.use(
       window.dispatchEvent(new CustomEvent("merchpilot:setup_required"));
     }
 
+    // Normalize non-string error messages (prevents React Error #31 when rendering toast/JSX)
+    if (data && data.message !== undefined && typeof data.message !== "string") {
+      data.message =
+        (typeof data.message?.message === "string" && data.message.message) ||
+        (typeof data.message?.errmsg === "string" && data.message.errmsg) ||
+        (typeof data.message?.errorResponse?.errmsg === "string" &&
+          data.message.errorResponse.errmsg) ||
+        JSON.stringify(data.message);
+    }
+
     // Enrich error message for convenient downstream consumption
     if (data?.message) {
       error.userMessage = data.message;

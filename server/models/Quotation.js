@@ -66,11 +66,23 @@ const quotationSchema = new mongoose.Schema(
   },
 );
 
-// Auto-generate quotation number
+// Auto-generate quotation number fallback when created outside controller sequence generator
 quotationSchema.pre("save", async function (next) {
   if (!this.quotationNumber) {
-    const count = await this.constructor.countDocuments();
-    this.quotationNumber = `QT-${new Date().getFullYear()}-${(count + 1)
+    const year = new Date().getFullYear();
+    const docs = await this.constructor
+      .find({ quotationNumber: { $regex: `^QT-${year}-` } })
+      .select("quotationNumber")
+      .lean();
+    let maxSeq = 0;
+    for (const doc of docs) {
+      const match = doc.quotationNumber?.match(/(\d+)$/);
+      if (match) {
+        const num = Number(match[1]);
+        if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+      }
+    }
+    this.quotationNumber = `QT-${year}-${(maxSeq + 1)
       .toString()
       .padStart(4, "0")}`;
   }
