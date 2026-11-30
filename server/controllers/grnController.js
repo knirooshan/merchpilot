@@ -6,6 +6,7 @@ const {
 } = require("../utils/dateUtils");
 const { getSafeTimezone } = require("../services/reportingService");
 const { generateGRNNumber } = require("../utils/sequenceUtils");
+const { syncPOPaymentsAndGRNs } = require("../utils/supplierPaymentSync");
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
@@ -475,6 +476,16 @@ const createGRN = async (req, res) => {
           GoodsReceivedNote,
           grn.purchaseOrder,
         );
+        await syncPOPaymentsAndGRNs(
+          {
+            PurchaseOrder,
+            GoodsReceivedNote,
+            SupplierPayment: getTenantModels(req.dbConnection).SupplierPayment,
+          },
+          grn.purchaseOrder,
+        );
+        const refreshed = await GoodsReceivedNote.findById(grn._id);
+        return res.status(201).json(refreshed || grn);
       }
     }
 
@@ -591,9 +602,8 @@ const updateGRN = async (req, res) => {
 // @access  Private
 const confirmGRN = async (req, res) => {
   try {
-    const { GoodsReceivedNote, PurchaseOrder, Product } = getTenantModels(
-      req.dbConnection,
-    );
+    const models = getTenantModels(req.dbConnection);
+    const { GoodsReceivedNote, PurchaseOrder, Product } = models;
     const grn = await GoodsReceivedNote.findById(req.params.id);
 
     if (!grn || grn.status === "deleted") {
@@ -619,6 +629,9 @@ const confirmGRN = async (req, res) => {
         GoodsReceivedNote,
         grn.purchaseOrder,
       );
+      await syncPOPaymentsAndGRNs(models, grn.purchaseOrder);
+      const refreshed = await GoodsReceivedNote.findById(grn._id);
+      return res.json(refreshed || grn);
     }
 
     res.json(grn);
@@ -627,13 +640,14 @@ const confirmGRN = async (req, res) => {
   }
 };
 
-// @desc    Cancel a GRN (reverses stock if applied; blocked if active payments exist)
+// @desc    Cancel a GRN (reverses stock if applied; blocked if direct GRN payments exist)
 // @route   POST /api/grns/:id/cancel
 // @access  Private
 const cancelGRN = async (req, res) => {
   try {
+    const models = getTenantModels(req.dbConnection);
     const { GoodsReceivedNote, PurchaseOrder, Product, SupplierPayment } =
-      getTenantModels(req.dbConnection);
+      models;
     const grn = await GoodsReceivedNote.findById(req.params.id);
 
     if (!grn || grn.status === "deleted") {
@@ -643,15 +657,15 @@ const cancelGRN = async (req, res) => {
       return res.status(400).json({ message: "GRN is already cancelled" });
     }
 
-    const activePaymentsCount = await SupplierPayment.countDocuments({
+    const directPaymentsCount = await SupplierPayment.countDocuments({
       grn: grn._id,
       status: "active",
     });
 
-    if ((grn.amountPaid || 0) > 0 || activePaymentsCount > 0) {
+    if (directPaymentsCount > 0) {
       return res.status(400).json({
         message:
-          "Cannot cancel a GRN with recorded supplier payments. Delete the payments first.",
+          "Cannot cancel a GRN with direct supplier payments. Delete the payments first.",
       });
     }
 
@@ -660,6 +674,9 @@ const cancelGRN = async (req, res) => {
       grn.inventoryApplied = false;
     }
 
+    grn.advanceApplied = 0;
+    grn.amountPaid = 0;
+    grn.payments = [];
     grn.status = "cancelled";
     await grn.save();
 
@@ -669,6 +686,7 @@ const cancelGRN = async (req, res) => {
         GoodsReceivedNote,
         grn.purchaseOrder,
       );
+      await syncPOPaymentsAndGRNs(models, grn.purchaseOrder);
     }
 
     res.json(grn);

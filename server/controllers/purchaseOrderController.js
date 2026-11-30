@@ -176,14 +176,13 @@ const getPurchaseOrders = async (req, res) => {
   }
 };
 
-// @desc    Get single purchase order with linked GRNs
+// @desc    Get single purchase order with linked GRNs and supplier payments
 // @route   GET /api/purchase-orders/:id
 // @access  Private
 const getPurchaseOrderById = async (req, res) => {
   try {
-    const { PurchaseOrder, GoodsReceivedNote } = getTenantModels(
-      req.dbConnection,
-    );
+    const { PurchaseOrder, GoodsReceivedNote, SupplierPayment } =
+      getTenantModels(req.dbConnection);
     const po = await PurchaseOrder.findById(req.params.id)
       .populate("vendor")
       .populate("items.product");
@@ -192,19 +191,29 @@ const getPurchaseOrderById = async (req, res) => {
       return res.status(404).json({ message: "Purchase Order not found" });
     }
 
-    const grns = await GoodsReceivedNote.find({
-      purchaseOrder: po._id,
-      status: { $ne: "deleted" },
-    })
-      .select(
-        "grnNumber receivedDate dueDate supplierInvoiceNumber total amountPaid balanceDue paymentStatus status createdAt",
-      )
-      .sort({ createdAt: -1 })
-      .lean();
+    const [grns, payments] = await Promise.all([
+      GoodsReceivedNote.find({
+        purchaseOrder: po._id,
+        status: { $ne: "deleted" },
+      })
+        .select(
+          "grnNumber receivedDate dueDate supplierInvoiceNumber total advanceApplied amountPaid balanceDue paymentStatus status createdAt",
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+      SupplierPayment.find({
+        purchaseOrder: po._id,
+        status: "active",
+      })
+        .populate("grn", "grnNumber")
+        .sort({ date: -1, createdAt: -1 })
+        .lean(),
+    ]);
 
     res.json({
       ...po.toObject(),
       grns,
+      payments,
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -296,9 +305,8 @@ const createPurchaseOrder = async (req, res) => {
 // @access  Private
 const updatePurchaseOrder = async (req, res) => {
   try {
-    const { PurchaseOrder, Vendor, GoodsReceivedNote } = getTenantModels(
-      req.dbConnection,
-    );
+    const { PurchaseOrder, Vendor, GoodsReceivedNote, SupplierPayment } =
+      getTenantModels(req.dbConnection);
     const po = await PurchaseOrder.findById(req.params.id);
 
     if (!po || po.status === "deleted") {
@@ -333,14 +341,26 @@ const updatePurchaseOrder = async (req, res) => {
 
     if (status && status !== po.status) {
       if (status === "cancelled") {
-        const confirmedGRNs = await GoodsReceivedNote.countDocuments({
-          purchaseOrder: po._id,
-          status: "confirmed",
-        });
+        const [confirmedGRNs, activePayments] = await Promise.all([
+          GoodsReceivedNote.countDocuments({
+            purchaseOrder: po._id,
+            status: "confirmed",
+          }),
+          SupplierPayment.countDocuments({
+            purchaseOrder: po._id,
+            status: "active",
+          }),
+        ]);
         if (confirmedGRNs > 0) {
           return res.status(400).json({
             message:
               "Cannot cancel a Purchase Order that has confirmed GRNs. Cancel the GRNs first.",
+          });
+        }
+        if ((po.amountPaid || 0) > 0 || activePayments > 0) {
+          return res.status(400).json({
+            message:
+              "Cannot cancel a Purchase Order with recorded supplier payments. Delete the payments first.",
           });
         }
         po.status = "cancelled";
@@ -418,24 +438,36 @@ const updatePurchaseOrder = async (req, res) => {
 // @access  Private/Admin
 const deletePurchaseOrder = async (req, res) => {
   try {
-    const { PurchaseOrder, GoodsReceivedNote } = getTenantModels(
-      req.dbConnection,
-    );
+    const { PurchaseOrder, GoodsReceivedNote, SupplierPayment } =
+      getTenantModels(req.dbConnection);
     const po = await PurchaseOrder.findById(req.params.id);
 
     if (!po || po.status === "deleted") {
       return res.status(404).json({ message: "Purchase Order not found" });
     }
 
-    const activeGRNCount = await GoodsReceivedNote.countDocuments({
-      purchaseOrder: po._id,
-      status: { $nin: ["deleted", "cancelled"] },
-    });
+    const [activeGRNCount, activePaymentCount] = await Promise.all([
+      GoodsReceivedNote.countDocuments({
+        purchaseOrder: po._id,
+        status: { $nin: ["deleted", "cancelled"] },
+      }),
+      SupplierPayment.countDocuments({
+        purchaseOrder: po._id,
+        status: "active",
+      }),
+    ]);
 
     if (activeGRNCount > 0) {
       return res.status(400).json({
         message:
           "Cannot delete a Purchase Order with active or draft GRNs. Delete or cancel linked GRNs first.",
+      });
+    }
+
+    if ((po.amountPaid || 0) > 0 || activePaymentCount > 0) {
+      return res.status(400).json({
+        message:
+          "Cannot delete a Purchase Order with active supplier payments. Delete the payments first.",
       });
     }
 

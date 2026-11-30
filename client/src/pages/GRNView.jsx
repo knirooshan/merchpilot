@@ -333,6 +333,14 @@ const GRNView = () => {
               {formatCurrency(grn.total || 0, settings)}
             </span>
           </div>
+          {(grn.advanceApplied || 0) > 0 && (
+            <div className="flex justify-between">
+              <span className="text-slate-400">PO Advance Applied:</span>
+              <span className="text-emerald-400 font-medium">
+                {formatCurrency(grn.advanceApplied, settings)}
+              </span>
+            </div>
+          )}
           <div className="flex justify-between">
             <span className="text-slate-400">Amount Paid:</span>
             <span className="text-green-400 font-semibold">

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/apiClient";
 import { ENDPOINTS } from "../config/api";
-import { Plus, Eye, Edit, Trash2, PackageCheck } from "lucide-react";
+import { Plus, Eye, Edit, Trash2, PackageCheck, DollarSign } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import toast from "react-hot-toast";
@@ -12,8 +12,12 @@ import SearchBar from "../components/SearchBar";
 import FilterBar from "../components/FilterBar";
 import Pagination from "../components/Pagination";
 import SearchableSelect from "../components/SearchableSelect";
+import SupplierPaymentModal from "../components/SupplierPaymentModal";
 import { useDebounce } from "../utils/useDebounce";
-import { invalidateOnPOMutation } from "../lib/queryInvalidation";
+import {
+  invalidateOnPOMutation,
+  invalidateOnSupplierPaymentMutation,
+} from "../lib/queryInvalidation";
 import { canDelete } from "../utils/permissions";
 import { searchVendorsApi } from "../utils/selectHelpers";
 
@@ -23,6 +27,12 @@ const PO_STATUS_STYLES = {
   partially_received: "bg-amber-900/40 text-amber-400 border-amber-800",
   received: "bg-green-900/40 text-green-400 border-green-800",
   cancelled: "bg-red-900/40 text-red-400 border-red-800",
+};
+
+const PAY_STATUS_STYLES = {
+  unpaid: "bg-red-900/40 text-red-400 border-red-800",
+  partially_paid: "bg-amber-900/40 text-amber-400 border-amber-800",
+  paid: "bg-green-900/40 text-green-400 border-green-800",
 };
 
 const PurchaseOrders = () => {
@@ -41,6 +51,7 @@ const PurchaseOrders = () => {
     startDate: "",
     endDate: "",
   });
+  const [payingPO, setPayingPO] = useState(null);
 
   useEffect(() => {
     setPage(1);
@@ -94,6 +105,21 @@ const PurchaseOrders = () => {
       toast.error(
         err.response?.data?.message || "Failed to delete Purchase Order",
       );
+    },
+  });
+
+  const paymentMutation = useMutation({
+    mutationFn: async (payload) => {
+      const res = await apiClient.post(ENDPOINTS.SUPPLIER_PAYMENTS, payload);
+      return res.data;
+    },
+    onSuccess: () => {
+      toast.success("Supplier payment recorded");
+      setPayingPO(null);
+      invalidateOnSupplierPaymentMutation(queryClient);
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || "Failed to record payment");
     },
   });
 
@@ -247,7 +273,7 @@ const PurchaseOrders = () => {
                   Expected
                 </th>
                 <th className="px-6 py-3 text-right text-xs font-medium text-slate-400 uppercase tracking-wider">
-                  Total
+                  Total / Due
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Status
@@ -268,88 +294,134 @@ const PurchaseOrders = () => {
                   </td>
                 </tr>
               ) : (
-                purchaseOrders.map((po) => (
-                  <tr key={po._id} className="hover:bg-slate-800/40">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-white">
-                      <Link
-                        to={`/purchase-orders/${po._id}`}
-                        className="text-blue-400 hover:underline"
-                      >
-                        {po.poNumber}
-                      </Link>
-                      {po.reference && (
-                        <div className="text-xs text-slate-500 font-normal">
-                          Ref: {po.reference}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-200">
-                      {po.vendor?.name || po.vendorInfo?.name || "-"}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-400">
-                      {formatDate(po.poDate, settings)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-400">
-                      {po.expectedDate
-                        ? formatDate(po.expectedDate, settings)
-                        : "-"}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-right font-semibold text-white">
-                      {formatCurrency(po.total || 0, settings)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-xs">
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full border capitalize font-medium ${
-                          PO_STATUS_STYLES[po.status] || PO_STATUS_STYLES.draft
-                        }`}
-                      >
-                        {(po.status || "draft").replace("_", " ")}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
-                      <div className="inline-flex items-center gap-2">
-                        {["sent", "partially_received"].includes(po.status) && (
-                          <button
-                            onClick={() =>
-                              navigate("/grns/create", {
-                                state: { purchaseOrderId: po._id },
-                              })
-                            }
-                            title="Receive Goods (Create GRN)"
-                            className="p-1.5 text-green-400 hover:bg-green-900/30 rounded transition-colors"
-                          >
-                            <PackageCheck size={16} />
-                          </button>
-                        )}
+                purchaseOrders.map((po) => {
+                  const balanceDue =
+                    po.balanceDue !== undefined
+                      ? po.balanceDue
+                      : Math.max(0, (po.total || 0) - (po.amountPaid || 0));
+                  const payStatus =
+                    po.paymentStatus ||
+                    (balanceDue <= 0.005 && (po.total || 0) > 0
+                      ? "paid"
+                      : (po.amountPaid || 0) > 0
+                        ? "partially_paid"
+                        : "unpaid");
+                  return (
+                    <tr key={po._id} className="hover:bg-slate-800/40">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-white">
                         <Link
                           to={`/purchase-orders/${po._id}`}
-                          title="View PO"
-                          className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
+                          className="text-blue-400 hover:underline"
                         >
-                          <Eye size={16} />
+                          {po.poNumber}
                         </Link>
-                        {["draft", "sent"].includes(po.status) && (
+                        {po.reference && (
+                          <div className="text-xs text-slate-500 font-normal">
+                            Ref: {po.reference}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-200">
+                        {po.vendor?.name || po.vendorInfo?.name || "-"}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-400">
+                        {formatDate(po.poDate, settings)}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-400">
+                        {po.expectedDate
+                          ? formatDate(po.expectedDate, settings)
+                          : "-"}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-right">
+                        <div className="font-semibold text-white">
+                          {formatCurrency(po.total || 0, settings)}
+                        </div>
+                        {balanceDue > 0 && po.status !== "cancelled" && (
+                          <div className="text-xs text-amber-400">
+                            Due: {formatCurrency(balanceDue, settings)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-xs space-y-1">
+                        <div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border capitalize font-medium ${
+                              PO_STATUS_STYLES[po.status] ||
+                              PO_STATUS_STYLES.draft
+                            }`}
+                          >
+                            {(po.status || "draft").replace("_", " ")}
+                          </span>
+                        </div>
+                        {po.status !== "cancelled" && (
+                          <div>
+                            <span
+                              className={`px-2 py-0.5 rounded-full border capitalize font-medium ${
+                                PAY_STATUS_STYLES[payStatus] ||
+                                PAY_STATUS_STYLES.unpaid
+                              }`}
+                            >
+                              {payStatus.replace("_", " ")}
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
+                        <div className="inline-flex items-center gap-2">
+                          {po.status !== "cancelled" && balanceDue > 0 && (
+                            <button
+                              onClick={() => setPayingPO(po)}
+                              title="Record Supplier Payment"
+                              className="p-1.5 text-emerald-400 hover:bg-emerald-900/30 rounded transition-colors"
+                            >
+                              <DollarSign size={16} />
+                            </button>
+                          )}
+                          {["sent", "partially_received"].includes(
+                            po.status,
+                          ) && (
+                            <button
+                              onClick={() =>
+                                navigate("/grns/create", {
+                                  state: { purchaseOrderId: po._id },
+                                })
+                              }
+                              title="Receive Goods (Create GRN)"
+                              className="p-1.5 text-green-400 hover:bg-green-900/30 rounded transition-colors"
+                            >
+                              <PackageCheck size={16} />
+                            </button>
+                          )}
                           <Link
-                            to={`/purchase-orders/edit/${po._id}`}
-                            title="Edit PO"
-                            className="p-1.5 text-blue-400 hover:bg-blue-900/30 rounded transition-colors"
+                            to={`/purchase-orders/${po._id}`}
+                            title="View PO"
+                            className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded transition-colors"
                           >
-                            <Edit size={16} />
+                            <Eye size={16} />
                           </Link>
-                        )}
-                        {canDelete(user) && (
-                          <button
-                            onClick={() => handleDelete(po._id)}
-                            title="Delete PO"
-                            className="p-1.5 text-red-400 hover:bg-red-900/30 rounded transition-colors"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {["draft", "sent"].includes(po.status) && (
+                            <Link
+                              to={`/purchase-orders/edit/${po._id}`}
+                              title="Edit PO"
+                              className="p-1.5 text-blue-400 hover:bg-blue-900/30 rounded transition-colors"
+                            >
+                              <Edit size={16} />
+                            </Link>
+                          )}
+                          {canDelete(user) && (
+                            <button
+                              onClick={() => handleDelete(po._id)}
+                              title="Delete PO"
+                              className="p-1.5 text-red-400 hover:bg-red-900/30 rounded transition-colors"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -368,6 +440,22 @@ const PurchaseOrders = () => {
           itemName="purchase orders"
         />
       </div>
+
+      <SupplierPaymentModal
+        isOpen={Boolean(payingPO)}
+        onClose={() => setPayingPO(null)}
+        purchaseOrder={payingPO}
+        totalDue={
+          payingPO?.balanceDue !== undefined
+            ? payingPO.balanceDue
+            : Math.max(
+                0,
+                (payingPO?.total || 0) - (payingPO?.amountPaid || 0),
+              )
+        }
+        isSaving={paymentMutation.isPending}
+        onSave={(payload) => paymentMutation.mutate(payload)}
+      />
     </div>
   );
 };

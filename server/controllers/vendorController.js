@@ -178,7 +178,18 @@ const getVendorSummary = async (req, res) => {
 
     const totalAmount = expenses.reduce((s, e) => s + (e.amount || 0), 0);
     const totalPurchases = grns.reduce((s, g) => s + (g.total || 0), 0);
-    const totalPaid = grns.reduce((s, g) => s + (g.amountPaid || 0), 0);
+    const totalPaid = supplierPayments.reduce((s, p) => s + (p.amount || 0), 0);
+    const poAdvanceTotal = supplierPayments
+      .filter((p) => !p.grn)
+      .reduce((s, p) => s + (p.amount || 0), 0);
+    const totalAppliedAdvance = grns.reduce(
+      (s, g) => s + (g.advanceApplied || 0),
+      0,
+    );
+    const advancePaid = Math.max(
+      0,
+      Math.round((poAdvanceTotal - totalAppliedAdvance) * 100) / 100,
+    );
     const outstandingPayable = grns.reduce(
       (s, g) => s + (g.balanceDue || 0),
       0,
@@ -204,6 +215,7 @@ const getVendorSummary = async (req, res) => {
         grnCount: grns.length,
         totalPurchases,
         totalPaid,
+        advancePaid,
         outstandingPayable,
       },
     });

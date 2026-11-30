@@ -58,7 +58,7 @@ test("getTenantModels registers PurchaseOrder, GoodsReceivedNote, and SupplierPa
   assert.equal(getTenantModels(null), null);
 });
 
-test("PurchaseOrder schema validates required fields, enums, and defaults", () => {
+test("PurchaseOrder schema validates required fields, enums, and defaults", async () => {
   const conn = createDetachedConn();
   const PurchaseOrder = conn.model("PurchaseOrder", purchaseOrderSchema);
 
@@ -96,6 +96,21 @@ test("PurchaseOrder schema validates required fields, enums, and defaults", () =
   assert.equal(valid.validateSync(), undefined);
   assert.equal(valid.status, "draft");
   assert.equal(valid.items[0].receivedQty, 0);
+
+  // Pre-save payment hook on PurchaseOrder
+  await runPreSaveHooks(valid, purchaseOrderSchema);
+  assert.equal(valid.balanceDue, 250);
+  assert.equal(valid.paymentStatus, "unpaid");
+
+  valid.amountPaid = 100;
+  await runPreSaveHooks(valid, purchaseOrderSchema);
+  assert.equal(valid.balanceDue, 150);
+  assert.equal(valid.paymentStatus, "partially_paid");
+
+  valid.amountPaid = 249.996;
+  await runPreSaveHooks(valid, purchaseOrderSchema);
+  assert.equal(valid.balanceDue, 0);
+  assert.equal(valid.paymentStatus, "paid");
 });
 
 test("GoodsReceivedNote schema validates required fields and pre-save payment status hook", async () => {
@@ -156,7 +171,7 @@ test("GoodsReceivedNote schema validates required fields and pre-save payment st
   assert.equal(zeroGrn.paymentStatus, "unpaid");
 });
 
-test("SupplierPayment schema validates required fields, min amount, and enums", () => {
+test("SupplierPayment schema validates required fields, min amount, and enums", async () => {
   const conn = createDetachedConn();
   const SupplierPayment = conn.model("SupplierPayment", supplierPaymentSchema);
 
@@ -164,18 +179,36 @@ test("SupplierPayment schema validates required fields, min amount, and enums", 
     amount: 0,
     method: "Crypto",
   });
-  const err = invalid.validateSync();
-  assert.ok(err.errors.grn, "grn should be required");
+  let err;
+  try {
+    await invalid.validate();
+  } catch (e) {
+    err = e;
+  }
+  assert.ok(err, "validation should fail");
+  assert.ok(
+    err.errors.purchaseOrder,
+    "either grn or purchaseOrder should be required",
+  );
   assert.ok(err.errors.vendor, "vendor should be required");
   assert.ok(err.errors.amount, "amount below 0.01 should fail");
   assert.ok(err.errors.method, "invalid method should fail enum check");
 
-  const valid = new SupplierPayment({
+  const validGRNPay = new SupplierPayment({
     grn: new mongoose.Types.ObjectId(),
     vendor: new mongoose.Types.ObjectId(),
     amount: 50,
     method: "Bank Transfer",
   });
-  assert.equal(valid.validateSync(), undefined);
-  assert.equal(valid.status, "active");
+  await validGRNPay.validate();
+  assert.equal(validGRNPay.status, "active");
+
+  const validPOPay = new SupplierPayment({
+    purchaseOrder: new mongoose.Types.ObjectId(),
+    vendor: new mongoose.Types.ObjectId(),
+    amount: 120,
+    method: "Bank Transfer",
+  });
+  await validPOPay.validate();
+  assert.equal(validPOPay.grn, null);
 });

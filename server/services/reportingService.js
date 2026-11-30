@@ -1043,8 +1043,10 @@ async function getSupplierPayablesReport({
   end,
   vendorId,
 }) {
-  const { GoodsReceivedNote } = getTenantModels(dbConnection);
+  const { GoodsReceivedNote, SupplierPayment } = getTenantModels(dbConnection);
   const filter = { status: "confirmed" };
+  const vendorFilter =
+    vendorId && vendorId !== "all" ? { vendor: vendorId } : {};
 
   if (start || end) {
     filter.receivedDate = {};
@@ -1055,11 +1057,41 @@ async function getSupplierPayablesReport({
     filter.vendor = vendorId;
   }
 
-  const grns = await GoodsReceivedNote.find(filter)
-    .populate("vendor", "name email phone contactPerson")
-    .populate("purchaseOrder", "poNumber")
-    .sort({ dueDate: 1, receivedDate: -1 })
-    .lean();
+  const [grns, poAdvancePayments, allConfirmedPOGRNs] = await Promise.all([
+    GoodsReceivedNote.find(filter)
+      .populate("vendor", "name email phone contactPerson")
+      .populate("purchaseOrder", "poNumber")
+      .sort({ dueDate: 1, receivedDate: -1 })
+      .lean(),
+    SupplierPayment.find({
+      status: "active",
+      grn: null,
+      purchaseOrder: { $ne: null },
+      ...vendorFilter,
+    })
+      .select("amount")
+      .lean(),
+    GoodsReceivedNote.find({
+      status: "confirmed",
+      purchaseOrder: { $ne: null },
+      ...vendorFilter,
+    })
+      .select("advanceApplied")
+      .lean(),
+  ]);
+
+  const totalPOAdvances = poAdvancePayments.reduce(
+    (sum, p) => sum + (Number(p.amount) || 0),
+    0,
+  );
+  const totalAppliedAdvances = allConfirmedPOGRNs.reduce(
+    (sum, g) => sum + (Number(g.advanceApplied) || 0),
+    0,
+  );
+  const unappliedAdvancePayments = Math.max(
+    0,
+    Math.round((totalPOAdvances - totalAppliedAdvances) * 100) / 100,
+  );
 
   const now = new Date();
   let totalBilled = 0;
@@ -1123,6 +1155,8 @@ async function getSupplierPayablesReport({
       totalBilled,
       totalPaid,
       totalOutstanding,
+      advancePaid: unappliedAdvancePayments,
+      unappliedAdvancePayments,
       overdueAmount,
       overdueCount,
       unpaidCount,

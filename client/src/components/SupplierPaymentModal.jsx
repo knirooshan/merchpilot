@@ -9,6 +9,7 @@ const SupplierPaymentModal = ({
   onClose,
   onSave,
   grn,
+  purchaseOrder,
   totalDue,
   initialData,
   isSaving = false,
@@ -55,6 +56,7 @@ const SupplierPaymentModal = ({
       ...formData,
       amount: parseFloat(formData.amount),
       grnId: grn?._id,
+      purchaseOrderId: grn ? undefined : purchaseOrder?._id,
     });
   };
 
@@ -66,14 +68,18 @@ const SupplierPaymentModal = ({
             <h2 className="text-xl font-semibold text-white">
               {initialData ? "Edit Supplier Payment" : "Record Supplier Payment"}
             </h2>
-            {grn && (
+            {grn ? (
               <p className="text-xs text-slate-400 mt-0.5">
                 {grn.grnNumber}
                 {grn.supplierInvoiceNumber
                   ? ` · Bill #${grn.supplierInvoiceNumber}`
                   : ""}
               </p>
-            )}
+            ) : purchaseOrder ? (
+              <p className="text-xs text-slate-400 mt-0.5">
+                {purchaseOrder.poNumber} · Advance / PO Payment
+              </p>
+            ) : null}
           </div>
           <button
             onClick={onClose}
