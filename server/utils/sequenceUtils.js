@@ -1,4 +1,3 @@
-const { parseStartOfDay, parseEndOfDay } = require("./dateUtils");
 const {
   formatDateYMDInTimezone,
   getSafeTimezone,
@@ -18,6 +17,29 @@ const MONTHS_UPPER = [
   "NOV",
   "DEC",
 ];
+
+/**
+ * Find the maximum trailing integer suffix across existing documents matching a prefix regex.
+ * Parses trailing digits in JS to avoid lexicographical sort bugs with unpadded or >4-digit numbers.
+ */
+async function findMaxNumericSuffix(Model, field, prefixRegex) {
+  const docs = await Model.find({ [field]: { $regex: prefixRegex } })
+    .select(field)
+    .lean();
+  let maxSeq = 0;
+  for (const doc of docs) {
+    const val = doc[field];
+    if (typeof val !== "string") continue;
+    const match = val.match(/(\d+)$/);
+    if (match) {
+      const num = Number(match[1]);
+      if (Number.isFinite(num) && num > maxSeq) {
+        maxSeq = num;
+      }
+    }
+  }
+  return maxSeq;
+}
 
 /**
  * Atomically obtain the next sequence number for a given key.
@@ -42,6 +64,42 @@ async function getNextSequence(Counter, key, seedFn) {
 }
 
 /**
+ * Obtain a unique formatted sequence number, automatically recovering if the Counter
+ * was previously seeded too low and collides with an existing document.
+ */
+async function getUniqueSequence(
+  Counter,
+  key,
+  Model,
+  field,
+  prefixRegex,
+  formatFn,
+) {
+  const seq = await getNextSequence(Counter, key, () =>
+    findMaxNumericSuffix(Model, field, prefixRegex),
+  );
+  const candidate = formatFn(seq);
+  const exists = await Model.exists({ [field]: candidate });
+  if (!exists) {
+    return candidate;
+  }
+
+  // Counter was stale/below existing documents: fast-forward to max existing suffix and re-increment
+  const maxExisting = await findMaxNumericSuffix(Model, field, prefixRegex);
+  await Counter.findOneAndUpdate(
+    { _id: key },
+    { $max: { seq: maxExisting } },
+    { upsert: true },
+  );
+  const updated = await Counter.findOneAndUpdate(
+    { _id: key },
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true },
+  );
+  return formatFn(updated.seq);
+}
+
+/**
  * Generate atomic sequential Invoice Number: INV-YYYY-0001
  */
 async function generateInvoiceNumber(
@@ -58,13 +116,14 @@ async function generateInvoiceNumber(
   const year = ymd.slice(0, 4);
   const key = `invoice_${year}`;
 
-  const seq = await getNextSequence(Counter, key, async () => {
-    return Invoice.countDocuments({
-      invoiceNumber: { $regex: `^INV-${year}-` },
-    });
-  });
-
-  return `INV-${year}-${seq.toString().padStart(4, "0")}`;
+  return getUniqueSequence(
+    Counter,
+    key,
+    Invoice,
+    "invoiceNumber",
+    `^INV-${year}-`,
+    (seq) => `INV-${year}-${seq.toString().padStart(4, "0")}`,
+  );
 }
 
 /**
@@ -83,32 +142,20 @@ async function generateTaxInvoiceNumber(
     tz,
   );
   const [yearStr, monthStr] = ymd.split("-");
-  const yearNum = Number(yearStr);
   const monthIdx = Number(monthStr) - 1;
   const yy = yearStr.slice(-2);
   const mmm = MONTHS_UPPER[monthIdx] || "JAN";
   const dept = settings?.ird?.departmentCode || "BR01";
   const key = `tax_invoice_${yy}${mmm}_${dept}`;
 
-  const startOfMonth = parseStartOfDay(`${yearStr}-${monthStr}-01`, tz);
-  const lastDay = new Date(Date.UTC(yearNum, monthIdx + 1, 0))
-    .toISOString()
-    .slice(0, 10);
-  const endOfMonth = parseEndOfDay(lastDay, tz);
-
-  const seq = await getNextSequence(Counter, key, async () => {
-    return Invoice.countDocuments({
-      status: { $nin: ["draft", "deleted"] },
-      invoiceType: { $ne: "proforma" },
-      taxInvoiceNumber: { $ne: "" },
-      $or: [
-        { taxInvoiceNumber: { $regex: `^${yy}${mmm}_${dept}_` } },
-        { invoiceDate: { $gte: startOfMonth, $lte: endOfMonth } },
-      ],
-    });
-  });
-
-  return `${yy}${mmm}_${dept}_${seq}`;
+  return getUniqueSequence(
+    Counter,
+    key,
+    Invoice,
+    "taxInvoiceNumber",
+    `^${yy}${mmm}_${dept}_`,
+    (seq) => `${yy}${mmm}_${dept}_${seq}`,
+  );
 }
 
 /**
@@ -128,18 +175,49 @@ async function generateCreditNoteNumber(
   const year = ymd.slice(0, 4);
   const key = `credit_note_${year}`;
 
-  const seq = await getNextSequence(Counter, key, async () => {
-    return Invoice.countDocuments({
-      invoiceNumber: { $regex: `^CN-${year}-` },
-    });
-  });
+  return getUniqueSequence(
+    Counter,
+    key,
+    Invoice,
+    "invoiceNumber",
+    `^CN-${year}-`,
+    (seq) => `CN-${year}-${seq.toString().padStart(4, "0")}`,
+  );
+}
 
-  return `CN-${year}-${seq.toString().padStart(4, "0")}`;
+/**
+ * Generate atomic sequential Quotation Number: QT-YYYY-0001
+ */
+async function generateQuotationNumber(
+  Counter,
+  Quotation,
+  quotationDate,
+  timezone = "UTC",
+) {
+  const tz = getSafeTimezone(timezone);
+  const ymd = formatDateYMDInTimezone(
+    quotationDate ? new Date(quotationDate) : new Date(),
+    tz,
+  );
+  const year = ymd.slice(0, 4);
+  const key = `quotation_${year}`;
+
+  return getUniqueSequence(
+    Counter,
+    key,
+    Quotation,
+    "quotationNumber",
+    `^QT-${year}-`,
+    (seq) => `QT-${year}-${seq.toString().padStart(4, "0")}`,
+  );
 }
 
 module.exports = {
+  findMaxNumericSuffix,
   getNextSequence,
+  getUniqueSequence,
   generateInvoiceNumber,
   generateTaxInvoiceNumber,
   generateCreditNoteNumber,
+  generateQuotationNumber,
 };

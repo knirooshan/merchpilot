@@ -446,9 +446,11 @@ async function pushToMedusa(req, res) {
     });
   } catch (error) {
     console.error("Medusa push error:", error.response?.data || error.message);
-    res
-      .status(500)
-      .json({ message: error.response?.data?.message || error.message });
+    const upstreamMessage = error.response?.data?.message;
+    res.status(500).json({
+      message:
+        typeof upstreamMessage === "string" ? upstreamMessage : error.message,
+    });
   }
 }
 

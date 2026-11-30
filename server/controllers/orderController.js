@@ -1,6 +1,8 @@
 const { getTenantModels } = require("../models/tenantModels");
 const { getWooOrders } = require("../services/wooService");
 const { parseStartOfDay, parseEndOfDay, getTenantTimezone } = require("../utils/dateUtils");
+const { getSafeTimezone } = require("../services/reportingService");
+const { generateInvoiceNumber } = require("../utils/sequenceUtils");
 
 // @desc    Get all orders (with optional server-side search, filters, and pagination)
 // @route   GET /api/orders
@@ -114,9 +116,8 @@ const getOrders = async (req, res) => {
 // @access  Private/Admin
 const syncOrders = async (req, res) => {
   try {
-    const { Order, Customer, Invoice, Payment, Settings } = getTenantModels(
-      req.dbConnection,
-    );
+    const { Order, Customer, Invoice, Payment, Settings, Counter } =
+      getTenantModels(req.dbConnection);
 
     // Check feature toggle
     const settings = await Settings.findOne();
@@ -127,6 +128,7 @@ const syncOrders = async (req, res) => {
     ) {
       return res.status(403).json({ message: "WooCommerce sync disabled" });
     }
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
     // Fetch orders from WooCommerce (first 100 for now)
     const wooOrders = await getWooOrders(settings, 1, 100);
 
@@ -280,6 +282,12 @@ const syncOrders = async (req, res) => {
         );
       } else {
         // Create new invoice
+        invoiceData.invoiceNumber = await generateInvoiceNumber(
+          Counter,
+          Invoice,
+          order.date_created,
+          timezone,
+        );
         invoice = await Invoice.create(invoiceData);
         // Link invoice to order
         savedOrder.invoice = invoice._id;

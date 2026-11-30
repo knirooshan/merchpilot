@@ -344,7 +344,8 @@ const createInvoice = async (req, res) => {
 
     res.status(201).json(createdInvoice);
   } catch (error) {
-    res.status(500).json({ message: error });
+    console.error("Error creating invoice:", error);
+    res.status(500).json({ message: error.message || "Error creating invoice" });
   }
 };
 

@@ -117,11 +117,23 @@ const invoiceSchema = new mongoose.Schema(
   },
 );
 
-// Auto-generate invoice number
+// Auto-generate invoice number fallback when created outside controller sequence generator
 invoiceSchema.pre("save", async function (next) {
   if (!this.invoiceNumber) {
-    const count = await this.constructor.countDocuments();
-    this.invoiceNumber = `INV-${new Date().getFullYear()}-${(count + 1)
+    const year = new Date().getFullYear();
+    const docs = await this.constructor
+      .find({ invoiceNumber: { $regex: `^INV-${year}-` } })
+      .select("invoiceNumber")
+      .lean();
+    let maxSeq = 0;
+    for (const doc of docs) {
+      const match = doc.invoiceNumber?.match(/(\d+)$/);
+      if (match) {
+        const num = Number(match[1]);
+        if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+      }
+    }
+    this.invoiceNumber = `INV-${year}-${(maxSeq + 1)
       .toString()
       .padStart(4, "0")}`;
   }
