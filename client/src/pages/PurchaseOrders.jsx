@@ -295,17 +295,18 @@ const PurchaseOrders = () => {
                 </tr>
               ) : (
                 purchaseOrders.map((po) => {
-                  const balanceDue =
-                    po.balanceDue !== undefined
-                      ? po.balanceDue
-                      : Math.max(0, (po.total || 0) - (po.amountPaid || 0));
+                  const balanceDue = Math.max(
+                    0,
+                    Math.round(
+                      ((po.total || 0) - (po.amountPaid || 0)) * 100,
+                    ) / 100,
+                  );
                   const payStatus =
-                    po.paymentStatus ||
-                    (balanceDue <= 0.005 && (po.total || 0) > 0
+                    balanceDue <= 0.005 && (po.total || 0) > 0
                       ? "paid"
                       : (po.amountPaid || 0) > 0
                         ? "partially_paid"
-                        : "unpaid");
+                        : "unpaid";
                   return (
                     <tr key={po._id} className="hover:bg-slate-800/40">
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-white">
@@ -445,14 +446,12 @@ const PurchaseOrders = () => {
         isOpen={Boolean(payingPO)}
         onClose={() => setPayingPO(null)}
         purchaseOrder={payingPO}
-        totalDue={
-          payingPO?.balanceDue !== undefined
-            ? payingPO.balanceDue
-            : Math.max(
-                0,
-                (payingPO?.total || 0) - (payingPO?.amountPaid || 0),
-              )
-        }
+        totalDue={Math.max(
+          0,
+          Math.round(
+            ((payingPO?.total || 0) - (payingPO?.amountPaid || 0)) * 100,
+          ) / 100,
+        )}
         isSaving={paymentMutation.isPending}
         onSave={(payload) => paymentMutation.mutate(payload)}
       />

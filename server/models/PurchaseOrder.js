@@ -56,7 +56,7 @@ const purchaseOrderSchema = new mongoose.Schema(
       },
     ],
     amountPaid: { type: Number, default: 0 },
-    balanceDue: { type: Number, default: 0 },
+    balanceDue: { type: Number },
     paymentStatus: {
       type: String,
       enum: ["unpaid", "partially_paid", "paid"],

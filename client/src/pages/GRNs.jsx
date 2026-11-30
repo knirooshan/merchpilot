@@ -361,9 +361,21 @@ const GRNs = () => {
                 </tr>
               ) : (
                 grns.map((grn) => {
+                  const grnBalanceDue = Math.max(
+                    0,
+                    Math.round(
+                      ((grn.total || 0) - (grn.amountPaid || 0)) * 100,
+                    ) / 100,
+                  );
+                  const grnPayStatus =
+                    grnBalanceDue <= 0.005 && (grn.total || 0) > 0
+                      ? "paid"
+                      : (grn.amountPaid || 0) > 0
+                        ? "partially_paid"
+                        : "unpaid";
                   const isOverdue =
                     grn.status === "confirmed" &&
-                    (grn.balanceDue || 0) > 0 &&
+                    grnBalanceDue > 0 &&
                     grn.dueDate &&
                     new Date(grn.dueDate) < new Date();
                   return (
@@ -415,12 +427,12 @@ const GRNs = () => {
                       <td className="px-5 py-4 whitespace-nowrap text-sm text-right font-semibold">
                         <span
                           className={
-                            (grn.balanceDue || 0) > 0
+                            grnBalanceDue > 0
                               ? "text-amber-400"
                               : "text-green-400"
                           }
                         >
-                          {formatCurrency(grn.balanceDue || 0, settings)}
+                          {formatCurrency(grnBalanceDue, settings)}
                         </span>
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap text-xs space-y-1">
@@ -438,27 +450,26 @@ const GRNs = () => {
                           <div>
                             <span
                               className={`px-2 py-0.5 rounded-full border capitalize font-medium ${
-                                PAY_STATUS_STYLES[grn.paymentStatus] ||
+                                PAY_STATUS_STYLES[grnPayStatus] ||
                                 PAY_STATUS_STYLES.unpaid
                               }`}
                             >
-                              {(grn.paymentStatus || "unpaid").replace("_", " ")}
+                              {grnPayStatus.replace("_", " ")}
                             </span>
                           </div>
                         )}
                       </td>
                       <td className="px-5 py-4 whitespace-nowrap text-right text-sm">
                         <div className="inline-flex items-center gap-1.5">
-                          {grn.status === "confirmed" &&
-                            (grn.balanceDue || 0) > 0 && (
-                              <button
-                                onClick={() => setPayingGRN(grn)}
-                                title="Record Supplier Payment"
-                                className="p-1.5 text-green-400 hover:bg-green-900/30 rounded"
-                              >
-                                <DollarSign size={16} />
-                              </button>
-                            )}
+                          {grn.status === "confirmed" && grnBalanceDue > 0 && (
+                            <button
+                              onClick={() => setPayingGRN(grn)}
+                              title="Record Supplier Payment"
+                              className="p-1.5 text-green-400 hover:bg-green-900/30 rounded"
+                            >
+                              <DollarSign size={16} />
+                            </button>
+                          )}
                           <Link
                             to={`/grns/${grn._id}`}
                             title="View GRN"
@@ -512,7 +523,12 @@ const GRNs = () => {
         isOpen={Boolean(payingGRN)}
         onClose={() => setPayingGRN(null)}
         grn={payingGRN}
-        totalDue={payingGRN?.balanceDue || 0}
+        totalDue={Math.max(
+          0,
+          Math.round(
+            ((payingGRN?.total || 0) - (payingGRN?.amountPaid || 0)) * 100,
+          ) / 100,
+        )}
         isSaving={paymentMutation.isPending}
         onSave={(payload) => paymentMutation.mutate(payload)}
       />

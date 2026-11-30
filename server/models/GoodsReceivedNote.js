@@ -66,7 +66,7 @@ const goodsReceivedNoteSchema = new mongoose.Schema(
     ],
     advanceApplied: { type: Number, default: 0 },
     amountPaid: { type: Number, default: 0 },
-    balanceDue: { type: Number, default: 0 },
+    balanceDue: { type: Number },
     paymentStatus: {
       type: String,
       enum: ["unpaid", "partially_paid", "paid"],

@@ -971,3 +971,44 @@ test("Advance payments on PO before receiving stock -> FIFO allocation to GRNs -
   assert.equal(grn2AfterDel.balanceDue, 120);
   assert.equal(grn2AfterDel.paymentStatus, "unpaid");
 });
+
+test("Legacy PO with stale balanceDue: 0 still exposes computed balanceDue and accepts payments", async () => {
+  const db = createTenantStore();
+  const vendor = await new db.Vendor({ name: "Legacy Vendor" }).save();
+
+  // Simulate a PO document saved before balanceDue existed (hydrated with balanceDue: 0)
+  const legacyPO = new db.PurchaseOrder({
+    poNumber: "PO-2026-0099",
+    vendor: vendor._id,
+    status: "sent",
+    subtotal: 500,
+    total: 500,
+    amountPaid: 0,
+    balanceDue: 0,
+  });
+  db.PurchaseOrder._store.push(legacyPO);
+
+  const listRes = await callController(getPurchaseOrders, {
+    dbConnection: db,
+    query: { page: "1", limit: "10" },
+  });
+  assert.equal(listRes.statusCode, 200);
+  assert.equal(listRes.data.data[0].balanceDue, 500);
+  assert.equal(listRes.data.data[0].paymentStatus, "unpaid");
+
+  const viewRes = await callController(getPurchaseOrderById, {
+    dbConnection: db,
+    params: { id: legacyPO._id },
+  });
+  assert.equal(viewRes.statusCode, 200);
+  assert.equal(viewRes.data.balanceDue, 500);
+
+  const payRes = await callController(createSupplierPayment, {
+    dbConnection: db,
+    body: { purchaseOrderId: legacyPO._id, amount: 250, method: "Cash" },
+  });
+  assert.equal(payRes.statusCode, 201);
+  assert.equal(payRes.data.purchaseOrder.amountPaid, 250);
+  assert.equal(payRes.data.purchaseOrder.balanceDue, 250);
+  assert.equal(payRes.data.purchaseOrder.paymentStatus, "partially_paid");
+});
