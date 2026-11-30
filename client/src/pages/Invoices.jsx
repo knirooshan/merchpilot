@@ -23,7 +23,9 @@ import DeliveryUpdateModal from "../components/DeliveryUpdateModal";
 import ErrorBoundary from "../ErrorBoundary";
 import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
+import SearchableSelect from "../components/SearchableSelect";
 import { useDebounce } from "../utils/useDebounce";
+import { searchCustomersApi } from "../utils/selectHelpers";
 import {
   invalidateOnInvoiceMutation,
   invalidateOnPaymentMutation,
@@ -59,6 +61,7 @@ const Invoices = () => {
   const [pageSize, setPageSize] = useState(15);
   const [filters, setFilters] = useState({
     status: "all",
+    customer: "all",
     startDate: "",
     endDate: "",
   });
@@ -72,6 +75,7 @@ const Invoices = () => {
     limit: pageSize,
     ...(debouncedSearch?.trim() ? { search: debouncedSearch.trim() } : {}),
     ...(filters.status !== "all" ? { status: filters.status } : {}),
+    ...(filters.customer !== "all" ? { customer: filters.customer } : {}),
     ...(filters.startDate ? { startDate: filters.startDate } : {}),
     ...(filters.endDate ? { endDate: filters.endDate } : {}),
   };
@@ -150,6 +154,7 @@ const Invoices = () => {
     setSearch("");
     setFilters({
       status: "all",
+      customer: "all",
       startDate: "",
       endDate: "",
     });
@@ -157,7 +162,11 @@ const Invoices = () => {
 
   const hasActiveFilters = () => {
     return (
-      search || filters.status !== "all" || filters.startDate || filters.endDate
+      search ||
+      filters.status !== "all" ||
+      filters.customer !== "all" ||
+      filters.startDate ||
+      filters.endDate
     );
   };
 
@@ -170,6 +179,7 @@ const Invoices = () => {
     const params = {
       ...(debouncedSearch?.trim() ? { search: debouncedSearch.trim() } : {}),
       ...(filters.status !== "all" ? { status: filters.status } : {}),
+      ...(filters.customer !== "all" ? { customer: filters.customer } : {}),
       ...(filters.startDate ? { startDate: filters.startDate } : {}),
       ...(filters.endDate ? { endDate: filters.endDate } : {}),
     };
@@ -290,6 +300,23 @@ const Invoices = () => {
               <option value="overdue">Overdue</option>
               <option value="written-off">Written Off</option>
             </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-slate-400">Customer:</label>
+            <SearchableSelect
+              value={filters.customer}
+              onChange={(val) =>
+                setFilters({ ...filters, customer: val || "all" })
+              }
+              loadOptions={(q) => searchCustomersApi(user?.token, q, 15)}
+              fixedOptions={[{ value: "all", label: "All Customers" }]}
+              placeholder="All Customers"
+              searchPlaceholder="Search customers..."
+              isClearable={false}
+              className="w-48"
+              buttonClassName="py-1 px-3 text-sm h-8"
+            />
           </div>
 
           <div className="flex items-center gap-2">

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSelector } from "react-redux";
@@ -7,13 +7,24 @@ import { ENDPOINTS } from "../config/api";
 import { ArrowLeft, Plus, Trash2, Save } from "lucide-react";
 import toast from "react-hot-toast";
 import DateInput from "../components/DateInput";
+import SearchableSelect from "../components/SearchableSelect";
 import { formatCurrency } from "../utils/currency";
 import { invalidateOnPOMutation } from "../lib/queryInvalidation";
+import {
+  searchVendorsApi,
+  fetchVendorByIdApi,
+  searchProductsApi,
+  fetchProductByIdApi,
+  formatVendorOption,
+  formatProductOption,
+} from "../utils/selectHelpers";
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const emptyItem = () => ({
   product: "",
+  productLabel: "",
+  variants: [],
   variantId: "",
   variantTitle: "",
   name: "",
@@ -29,6 +40,7 @@ const PurchaseOrderForm = () => {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
 
   const [formData, setFormData] = useState({
@@ -42,23 +54,8 @@ const PurchaseOrderForm = () => {
     notes: "",
     terms: "",
   });
+  const [selectedVendorOpt, setSelectedVendorOpt] = useState(null);
   const [items, setItems] = useState([emptyItem()]);
-
-  const { data: vendors = [] } = useQuery({
-    queryKey: ["vendors", "all"],
-    queryFn: async () => {
-      const res = await apiClient.get(ENDPOINTS.VENDORS);
-      return Array.isArray(res.data) ? res.data : res.data?.data || [];
-    },
-  });
-
-  const { data: products = [] } = useQuery({
-    queryKey: ["products", "all"],
-    queryFn: async () => {
-      const res = await apiClient.get(ENDPOINTS.PRODUCTS);
-      return Array.isArray(res.data) ? res.data : res.data?.data || [];
-    },
-  });
 
   const { data: existingPO, isLoading: loadingPO } = useQuery({
     queryKey: ["purchaseOrder", id],
@@ -86,28 +83,53 @@ const PurchaseOrderForm = () => {
         notes: existingPO.notes || "",
         terms: existingPO.terms || "",
       });
+      if (existingPO.vendor && typeof existingPO.vendor === "object") {
+        setSelectedVendorOpt(formatVendorOption(existingPO.vendor));
+      } else if (existingPO.vendorInfo?.name) {
+        setSelectedVendorOpt({
+          value: existingPO.vendor,
+          label: existingPO.vendorInfo.name,
+        });
+      }
       setItems(
-        (existingPO.items || []).map((it) => ({
-          _id: it._id,
-          product: it.product?._id || it.product || "",
-          variantId: it.variantId || "",
-          variantTitle: it.variantTitle || "",
-          name: it.name || "",
-          sku: it.sku || "",
-          description: it.description || "",
-          orderedQty: it.orderedQty ?? 1,
-          unitCost: it.unitCost ?? 0,
-          taxRate: it.taxRate ?? 0,
-        })),
+        (existingPO.items || []).map((it) => {
+          const prodObj =
+            it.product && typeof it.product === "object" ? it.product : null;
+          return {
+            _id: it._id,
+            product: prodObj?._id || it.product || "",
+            productLabel: prodObj?.name || it.name || "",
+            variants: prodObj?.variants || [],
+            variantId: it.variantId || "",
+            variantTitle: it.variantTitle || "",
+            name: it.name || "",
+            sku: it.sku || "",
+            description: it.description || "",
+            orderedQty: it.orderedQty ?? 1,
+            unitCost: it.unitCost ?? 0,
+            taxRate: it.taxRate ?? 0,
+          };
+        }),
       );
     }
   }, [existingPO]);
 
-  const productMap = useMemo(() => {
-    const map = new Map();
-    products.forEach((p) => map.set(p._id, p));
-    return map;
-  }, [products]);
+  const loadVendors = useCallback(
+    (q) => searchVendorsApi(user?.token, q, 15),
+    [user?.token],
+  );
+  const fetchVendorById = useCallback(
+    (vid) => fetchVendorByIdApi(user?.token, vid),
+    [user?.token],
+  );
+  const loadProducts = useCallback(
+    (q) => searchProductsApi(user?.token, q, 15),
+    [user?.token],
+  );
+  const fetchProductById = useCallback(
+    (pid) => fetchProductByIdApi(user?.token, pid),
+    [user?.token],
+  );
 
   const totals = useMemo(() => {
     let subtotal = 0;
@@ -155,17 +177,26 @@ const PurchaseOrderForm = () => {
     },
   });
 
-  const handleProductChange = (idx, productId) => {
-    const prod = productMap.get(productId);
+  const handleProductSelect = (idx, productId, opt) => {
+    const prod = opt?.product;
     setItems((prev) =>
       prev.map((it, i) => {
         if (i !== idx) return it;
-        if (!prod) {
-          return { ...it, product: "", variantId: "", variantTitle: "" };
+        if (!productId || !prod) {
+          return {
+            ...it,
+            product: "",
+            productLabel: "",
+            variants: [],
+            variantId: "",
+            variantTitle: "",
+          };
         }
         return {
           ...it,
           product: prod._id,
+          productLabel: prod.name,
+          variants: prod.variants || [],
           variantId: "",
           variantTitle: "",
           name: prod.name,
@@ -176,25 +207,25 @@ const PurchaseOrderForm = () => {
     );
   };
 
-  const handleVariantChange = (idx, variantId) => {
+  const handleVariantSelect = (idx, variantId) => {
     setItems((prev) =>
       prev.map((it, i) => {
         if (i !== idx) return it;
-        const prod = productMap.get(it.product);
-        const variant = prod?.variants?.find((v) => v._id === variantId);
+        const variant = (it.variants || []).find(
+          (v) => String(v._id) === String(variantId),
+        );
         if (!variant) {
           return {
             ...it,
             variantId: "",
             variantTitle: "",
-            sku: prod?.sku || it.sku,
           };
         }
         return {
           ...it,
           variantId: variant._id,
           variantTitle: variant.title,
-          sku: variant.sku || prod?.sku || "",
+          sku: variant.sku || it.sku || "",
         };
       }),
     );
@@ -206,13 +237,15 @@ const PurchaseOrderForm = () => {
     );
   };
 
-  const handleSubmit = (e, overrideStatus) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!formData.vendor) {
       toast.error("Please select a supplier/vendor");
       return;
     }
-    const validItems = items.filter((it) => it.name?.trim() && Number(it.orderedQty) > 0);
+    const validItems = items.filter(
+      (it) => it.name?.trim() && Number(it.orderedQty) > 0,
+    );
     if (validItems.length === 0) {
       toast.error("Add at least one item with quantity > 0");
       return;
@@ -220,11 +253,14 @@ const PurchaseOrderForm = () => {
 
     saveMutation.mutate({
       ...formData,
-      status: overrideStatus || formData.status,
       items: validItems.map((it) => ({
-        ...it,
+        _id: it._id,
         product: it.product || undefined,
         variantId: it.variantId || undefined,
+        variantTitle: it.variantTitle || undefined,
+        name: it.name,
+        sku: it.sku,
+        description: it.description,
         orderedQty: Number(it.orderedQty) || 0,
         unitCost: Number(it.unitCost) || 0,
         taxRate: Number(it.taxRate) || 0,
@@ -254,27 +290,26 @@ const PurchaseOrderForm = () => {
         </div>
       </div>
 
-      <form onSubmit={(e) => handleSubmit(e)} className="space-y-6">
+      <form onSubmit={handleSubmit} className="space-y-6">
         <div className="bg-slate-900 border border-slate-800 rounded-lg p-6 grid grid-cols-1 md:grid-cols-4 gap-4">
           <div className="md:col-span-2">
             <label className="block text-sm font-medium text-slate-300 mb-1">
               Supplier / Vendor *
             </label>
-            <select
+            <SearchableSelect
               required
               value={formData.vendor}
-              onChange={(e) =>
-                setFormData({ ...formData, vendor: e.target.value })
-              }
-              className="w-full bg-slate-950 border border-slate-700 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-            >
-              <option value="">Select vendor...</option>
-              {vendors.map((v) => (
-                <option key={v._id} value={v._id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
+              selectedOption={selectedVendorOpt}
+              onChange={(val, opt) => {
+                setFormData((prev) => ({ ...prev, vendor: val || "" }));
+                setSelectedVendorOpt(opt || null);
+              }}
+              loadOptions={loadVendors}
+              fetchOptionById={fetchVendorById}
+              placeholder="Select vendor..."
+              searchPlaceholder="Search vendors by name, email, or phone..."
+              isClearable={false}
+            />
           </div>
 
           <DateInput
@@ -344,8 +379,12 @@ const PurchaseOrderForm = () => {
 
           <div className="space-y-3">
             {items.map((item, idx) => {
-              const selectedProduct = productMap.get(item.product);
-              const variants = selectedProduct?.variants || [];
+              const variants = item.variants || [];
+              const variantOptions = variants.map((v) => ({
+                value: v._id,
+                label: v.title,
+                subtext: `${v.sku ? `SKU: ${v.sku} • ` : ""}Stock: ${v.stockQuantity ?? 0}`,
+              }));
               const lineBase =
                 (Number(item.orderedQty) || 0) * (Number(item.unitCost) || 0);
               const lineTotal = round2(
@@ -361,18 +400,25 @@ const PurchaseOrderForm = () => {
                     <label className="block text-xs text-slate-400 mb-1">
                       Product (Optional)
                     </label>
-                    <select
+                    <SearchableSelect
                       value={item.product}
-                      onChange={(e) => handleProductChange(idx, e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-2 text-sm text-white"
-                    >
-                      <option value="">Custom / Select Product</option>
-                      {products.map((p) => (
-                        <option key={p._id} value={p._id}>
-                          {p.name} {p.sku ? `(${p.sku})` : ""}
-                        </option>
-                      ))}
-                    </select>
+                      selectedOption={
+                        item.product
+                          ? formatProductOption({
+                              _id: item.product,
+                              name: item.productLabel || item.name,
+                              sku: item.sku,
+                            })
+                          : null
+                      }
+                      onChange={(val, opt) =>
+                        handleProductSelect(idx, val, opt)
+                      }
+                      loadOptions={loadProducts}
+                      fetchOptionById={fetchProductById}
+                      placeholder="Custom / Search Product"
+                      searchPlaceholder="Search product name or SKU..."
+                    />
                   </div>
 
                   {variants.length > 0 ? (
@@ -380,20 +426,14 @@ const PurchaseOrderForm = () => {
                       <label className="block text-xs text-slate-400 mb-1">
                         Variant
                       </label>
-                      <select
+                      <SearchableSelect
                         value={item.variantId}
-                        onChange={(e) =>
-                          handleVariantChange(idx, e.target.value)
-                        }
-                        className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-2 text-sm text-white"
-                      >
-                        <option value="">Select variant</option>
-                        {variants.map((v) => (
-                          <option key={v._id} value={v._id}>
-                            {v.title} (Stock: {v.stockQuantity ?? 0})
-                          </option>
-                        ))}
-                      </select>
+                        options={variantOptions}
+                        initialLabel={item.variantTitle}
+                        onChange={(val) => handleVariantSelect(idx, val)}
+                        placeholder="Select variant"
+                        searchPlaceholder="Search variant..."
+                      />
                     </div>
                   ) : (
                     <div className="md:col-span-2">

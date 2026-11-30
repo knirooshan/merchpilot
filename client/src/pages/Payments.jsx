@@ -12,9 +12,11 @@ import SearchBar from "../components/SearchBar";
 import FilterBar from "../components/FilterBar";
 import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
+import SearchableSelect from "../components/SearchableSelect";
 import { useDebounce } from "../utils/useDebounce";
 import { ENDPOINTS } from "../config/api";
 import { invalidateOnPaymentMutation } from "../lib/queryInvalidation";
+import { searchCustomersApi } from "../utils/selectHelpers";
 
 const Payments = () => {
   const { user } = useSelector((state) => state.auth);
@@ -33,6 +35,7 @@ const Payments = () => {
   const [filters, setFilters] = useState({
     method: "all",
     source: "all",
+    customer: "all",
     startDate: "",
     endDate: "",
   });
@@ -47,6 +50,7 @@ const Payments = () => {
     ...(debouncedSearch?.trim() ? { search: debouncedSearch.trim() } : {}),
     ...(filters.method !== "all" ? { method: filters.method } : {}),
     ...(filters.source !== "all" ? { source: filters.source } : {}),
+    ...(filters.customer !== "all" ? { customer: filters.customer } : {}),
     ...(filters.startDate ? { startDate: filters.startDate } : {}),
     ...(filters.endDate ? { endDate: filters.endDate } : {}),
   };
@@ -133,6 +137,7 @@ const Payments = () => {
     setFilters({
       method: "all",
       source: "all",
+      customer: "all",
       startDate: "",
       endDate: "",
     });
@@ -143,6 +148,7 @@ const Payments = () => {
       search ||
       filters.method !== "all" ||
       filters.source !== "all" ||
+      filters.customer !== "all" ||
       filters.startDate ||
       filters.endDate
     );
@@ -333,6 +339,23 @@ const Payments = () => {
               <option value="WooCommerce">WooCommerce</option>
               <option value="POS">POS</option>
             </select>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label className="text-sm text-slate-400">Customer:</label>
+            <SearchableSelect
+              value={filters.customer}
+              onChange={(val) =>
+                setFilters({ ...filters, customer: val || "all" })
+              }
+              loadOptions={(q) => searchCustomersApi(user?.token, q, 15)}
+              fixedOptions={[{ value: "all", label: "All Customers" }]}
+              placeholder="All Customers"
+              searchPlaceholder="Search customers..."
+              isClearable={false}
+              className="w-48"
+              buttonClassName="py-1 px-3 text-sm h-8"
+            />
           </div>
 
           <div className="flex items-center gap-2">

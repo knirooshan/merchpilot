@@ -124,3 +124,109 @@ export const fetchCustomerByIdApi = async (token, id) => {
     return null;
   }
 };
+
+/**
+ * Format a Product object into a SearchableSelect option.
+ */
+export const formatProductOption = (p) => {
+  if (!p) return { value: "", label: "" };
+
+  const subtextParts = [];
+  if (p.sku) subtextParts.push(`SKU: ${p.sku}`);
+  subtextParts.push(`Stock: ${p.stockQuantity ?? 0}`);
+  if (p.variants?.length) subtextParts.push(`${p.variants.length} variants`);
+
+  return {
+    value: p._id,
+    label: p.name || "Unnamed Product",
+    subtext: subtextParts.join(" • "),
+    product: p,
+  };
+};
+
+/**
+ * Search products on the server.
+ */
+export const searchProductsApi = async (_token, query = "", limit = 15) => {
+  try {
+    const params = {
+      limit: String(limit),
+      paginate: "true",
+      ...(query && query.trim() ? { search: query.trim() } : {}),
+    };
+    const { data } = await apiClient.get(ENDPOINTS.PRODUCTS, { params });
+    const list = Array.isArray(data) ? data : data.data || [];
+    return list.map(formatProductOption);
+  } catch (error) {
+    console.error("Error searching products:", error);
+    return [];
+  }
+};
+
+/**
+ * Fetch a single product by ID.
+ */
+export const fetchProductByIdApi = async (_token, id) => {
+  if (!id) return null;
+  try {
+    const { data } = await apiClient.get(ENDPOINTS.PRODUCT_BY_ID(id));
+    return formatProductOption(data);
+  } catch (error) {
+    console.error("Error fetching product by id:", error);
+    return null;
+  }
+};
+
+/**
+ * Format a PurchaseOrder object into a SearchableSelect option.
+ */
+export const formatPurchaseOrderOption = (po) => {
+  if (!po) return { value: "", label: "" };
+
+  const vendorName = po.vendor?.name || po.vendorInfo?.name || "Unknown Supplier";
+  const statusLabel = (po.status || "draft").replace("_", " ");
+  return {
+    value: po._id,
+    label: `${po.poNumber} — ${vendorName}`,
+    subtext: `Status: ${statusLabel}`,
+    purchaseOrder: po,
+  };
+};
+
+/**
+ * Search Purchase Orders on the server.
+ */
+export const searchPurchaseOrdersApi = async (
+  _token,
+  query = "",
+  { status = "", limit = 15 } = {},
+) => {
+  try {
+    const params = {
+      limit: String(limit),
+      paginate: "true",
+      ...(status ? { status } : {}),
+      ...(query && query.trim() ? { search: query.trim() } : {}),
+    };
+    const { data } = await apiClient.get(ENDPOINTS.PURCHASE_ORDERS, { params });
+    const list = Array.isArray(data) ? data : data.data || [];
+    return list.map(formatPurchaseOrderOption);
+  } catch (error) {
+    console.error("Error searching purchase orders:", error);
+    return [];
+  }
+};
+
+/**
+ * Fetch a single Purchase Order by ID.
+ */
+export const fetchPurchaseOrderByIdApi = async (_token, id) => {
+  if (!id) return null;
+  try {
+    const { data } = await apiClient.get(ENDPOINTS.PURCHASE_ORDER_BY_ID(id));
+    return formatPurchaseOrderOption(data);
+  } catch (error) {
+    console.error("Error fetching purchase order by id:", error);
+    return null;
+  }
+};

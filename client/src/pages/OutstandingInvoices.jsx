@@ -23,7 +23,9 @@ import SearchBar from "../components/SearchBar";
 import FilterBar from "../components/FilterBar";
 import Pagination from "../components/Pagination";
 import ExportMenu from "../components/ExportMenu";
+import SearchableSelect from "../components/SearchableSelect";
 import useDebounce from "../utils/useDebounce";
+import { searchCustomersApi } from "../utils/selectHelpers";
 
 const statusStyles = {
   overdue: "bg-red-900/50 text-red-400 border border-red-800",
@@ -65,6 +67,7 @@ const DaysOverdueBadge = ({ days }) => {
 };
 
 const OutstandingInvoices = () => {
+  const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
 
   const [viewMode, setViewMode] = useState("invoices"); // "invoices" | "customers"
@@ -130,7 +133,9 @@ const OutstandingInvoices = () => {
   };
 
   const hasActiveFilters = () => {
-    return filters.startDate || filters.endDate || filters.status;
+    return (
+      filters.customer || filters.startDate || filters.endDate || filters.status
+    );
   };
 
   const downloadPdfMutation = useMutation({
@@ -405,6 +410,26 @@ const OutstandingInvoices = () => {
             <option value="partially_paid">Partially Paid</option>
             <option value="sent">Sent</option>
           </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-slate-400">Customer:</label>
+          <SearchableSelect
+            value={filters.customer || "all"}
+            onChange={(val) =>
+              setFilters((prev) => ({
+                ...prev,
+                customer: !val || val === "all" ? "" : val,
+              }))
+            }
+            loadOptions={(q) => searchCustomersApi(user?.token, q, 15)}
+            fixedOptions={[{ value: "all", label: "All Customers" }]}
+            placeholder="All Customers"
+            searchPlaceholder="Search customers..."
+            isClearable={false}
+            className="w-48"
+            buttonClassName="py-1 px-3 text-sm h-8"
+          />
         </div>
 
         <div className="flex items-center gap-2">

@@ -18,6 +18,8 @@ import { formatCurrency, formatCompactCurrency } from "../utils/currency";
 import { Download, Filter } from "lucide-react";
 import DateInput from "../components/DateInput";
 import ExportMenu from "../components/ExportMenu";
+import SearchableSelect from "../components/SearchableSelect";
+import { searchVendorsApi } from "../utils/selectHelpers";
 import toast from "react-hot-toast";
 
 const formatYMDLocal = (date) => {
@@ -130,12 +132,14 @@ const INVOICE_STATUS_STYLES = {
 };
 
 const Reports = () => {
+  const { user } = useSelector((state) => state.auth);
   const { data: settings } = useSelector((state) => state.settings);
   const isVatRegistered = settings?.tax?.registered === true;
   const [activeTab, setActiveTab] = useState("sales"); // 'sales' or 'profit-loss'
   const effectiveTab =
     !isVatRegistered && activeTab === "tax" ? "sales" : activeTab;
   const [timeframe, setTimeframe] = useState("monthly");
+  const [payablesVendor, setPayablesVendor] = useState("all");
   const [dateRange, setDateRange] = useState({
     startDate: "",
     endDate: "",
@@ -212,12 +216,18 @@ const Reports = () => {
     isLoading: loadingPayables,
     isFetching: isFetchingPayables,
   } = useQuery({
-    queryKey: ["reportsPayables", dateRange.startDate, dateRange.endDate],
+    queryKey: [
+      "reportsPayables",
+      dateRange.startDate,
+      dateRange.endDate,
+      payablesVendor,
+    ],
     queryFn: async () => {
       const res = await apiClient.get(ENDPOINTS.REPORTS_PAYABLES, {
         params: {
           startDate: dateRange.startDate || undefined,
           endDate: dateRange.endDate || undefined,
+          vendor: payablesVendor !== "all" ? payablesVendor : undefined,
         },
       });
       return {
@@ -960,6 +970,19 @@ const Reports = () => {
         </div>
       ) : effectiveTab === "payables" ? (
         <div className="space-y-6">
+          <div className="flex items-center gap-3 bg-slate-900 p-4 rounded-lg border border-slate-800">
+            <label className="text-sm text-slate-400">Filter by Supplier:</label>
+            <SearchableSelect
+              value={payablesVendor}
+              onChange={(val) => setPayablesVendor(val || "all")}
+              loadOptions={(q) => searchVendorsApi(user?.token, q, 15)}
+              fixedOptions={[{ value: "all", label: "All Suppliers" }]}
+              placeholder="All Suppliers"
+              searchPlaceholder="Search suppliers..."
+              isClearable={false}
+              className="w-64"
+            />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
               <h3 className="text-slate-400 text-sm font-medium">
