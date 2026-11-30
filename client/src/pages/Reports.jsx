@@ -207,27 +207,56 @@ const Reports = () => {
     placeholderData: (previousData) => previousData,
   });
 
+  const {
+    data: payablesResult,
+    isLoading: loadingPayables,
+    isFetching: isFetchingPayables,
+  } = useQuery({
+    queryKey: ["reportsPayables", dateRange.startDate, dateRange.endDate],
+    queryFn: async () => {
+      const res = await apiClient.get(ENDPOINTS.REPORTS_PAYABLES, {
+        params: {
+          startDate: dateRange.startDate || undefined,
+          endDate: dateRange.endDate || undefined,
+        },
+      });
+      return {
+        payablesData: res.data,
+        stats: res.data?.summary || {},
+      };
+    },
+    enabled: effectiveTab === "payables",
+    placeholderData: (previousData) => previousData,
+  });
+
   const loading =
     effectiveTab === "sales"
       ? loadingSales
       : effectiveTab === "profit-loss"
         ? loadingProfitLoss
-        : loadingTax;
+        : effectiveTab === "payables"
+          ? loadingPayables
+          : loadingTax;
   const isFetching =
     effectiveTab === "sales"
       ? isFetchingSales
       : effectiveTab === "profit-loss"
         ? isFetchingProfitLoss
-        : isFetchingTax;
+        : effectiveTab === "payables"
+          ? isFetchingPayables
+          : isFetchingTax;
   const stats =
     effectiveTab === "sales"
       ? salesResult?.stats
       : effectiveTab === "profit-loss"
         ? profitLossResult?.stats
-        : taxResult?.stats;
+        : effectiveTab === "payables"
+          ? payablesResult?.stats
+          : taxResult?.stats;
   const salesData = salesResult?.salesData;
   const profitLossData = profitLossResult?.profitLossData;
   const taxData = taxResult?.taxData;
+  const payablesData = payablesResult?.payablesData;
 
   const downloadPdfMutation = useMutation({
     mutationFn: async () => {
@@ -385,6 +414,35 @@ const Reports = () => {
       };
     }
 
+    if (effectiveTab === "payables") {
+      const grns = rawData?.payablesData?.grns || [];
+      return {
+        rows: grns,
+        columns: [
+          { key: "grnNumber", label: "GRN #" },
+          { key: "supplierInvoiceNumber", label: "Supplier Bill #" },
+          {
+            key: "vendor",
+            label: "Supplier",
+            accessor: (g) => g.vendor?.name || g.vendorInfo?.name || "",
+          },
+          { key: "receivedDate", label: "Received Date" },
+          { key: "dueDate", label: "Due Date" },
+          { key: "total", label: "Total" },
+          { key: "amountPaid", label: "Paid" },
+          { key: "balanceDue", label: "Balance Due" },
+          { key: "paymentStatus", label: "Payment Status" },
+        ],
+        structuredData: {
+          reportType: "supplier-payables",
+          dateRange,
+          summary: rawData?.stats || {},
+          vendorBreakdown: rawData?.payablesData?.vendorBreakdown || [],
+          grns,
+        },
+      };
+    }
+
     const chartData = rawData?.profitLossData?.chartData || [];
     const payments = rawData?.profitLossData?.payments || [];
     const expenses = rawData?.profitLossData?.expenses || [];
@@ -439,7 +497,9 @@ const Reports = () => {
                 ? `sales_report_${timeframe}`
                 : effectiveTab === "profit-loss"
                   ? `profit_loss_report_${timeframe}`
-                  : "tax_vat_summary"
+                  : effectiveTab === "payables"
+                    ? "supplier_payables"
+                    : "tax_vat_summary"
             }
             data={
               effectiveTab === "sales"
@@ -450,9 +510,13 @@ const Reports = () => {
                   ? profitLossData
                     ? { stats, profitLossData }
                     : null
-                  : taxData
-                    ? { stats, taxData }
-                    : null
+                  : effectiveTab === "payables"
+                    ? payablesData
+                      ? { stats, payablesData }
+                      : null
+                    : taxData
+                      ? { stats, taxData }
+                      : null
             }
             prepareExport={prepareReportExport}
             rootName={
@@ -460,7 +524,9 @@ const Reports = () => {
                 ? "salesReport"
                 : effectiveTab === "profit-loss"
                   ? "profitLossReport"
-                  : "taxReport"
+                  : effectiveTab === "payables"
+                    ? "payablesReport"
+                    : "taxReport"
             }
             itemName="record"
             disabled={
@@ -468,10 +534,12 @@ const Reports = () => {
                 ? !salesData
                 : effectiveTab === "profit-loss"
                   ? !profitLossData
-                  : !taxData
+                  : effectiveTab === "payables"
+                    ? !payablesData
+                    : !taxData
             }
           />
-          {effectiveTab !== "tax" && (
+          {effectiveTab !== "tax" && effectiveTab !== "payables" && (
             <button
               onClick={handleDownloadPDF}
               disabled={downloadPdfMutation.isPending}
@@ -529,6 +597,19 @@ const Reports = () => {
             )}
           </button>
         )}
+        <button
+          onClick={() => setActiveTab("payables")}
+          className={`px-6 py-3 text-sm font-medium transition-colors relative ${
+            effectiveTab === "payables"
+              ? "text-blue-500"
+              : "text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          Supplier Payables
+          {effectiveTab === "payables" && (
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-500"></div>
+          )}
+        </button>
       </div>
 
       {/* Filters */}
@@ -874,6 +955,189 @@ const Reports = () => {
                   />
                 </BarChart>
               </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+      ) : effectiveTab === "payables" ? (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Total Billed (Confirmed GRNs)
+              </h3>
+              <p className="text-3xl font-bold text-white mt-1">
+                {formatCurrency(stats?.totalBilled || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {stats?.grnCount || 0} confirmed GRNs
+              </p>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Total Paid to Suppliers
+              </h3>
+              <p className="text-3xl font-bold text-green-400 mt-1">
+                {formatCurrency(stats?.totalPaid || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {stats?.paidCount || 0} fully paid
+              </p>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Outstanding Payables
+              </h3>
+              <p className="text-3xl font-bold text-amber-400 mt-1">
+                {formatCurrency(stats?.totalOutstanding || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {(stats?.unpaidCount || 0) + (stats?.partiallyPaidCount || 0)}{" "}
+                open bills
+              </p>
+            </div>
+            <div className="bg-slate-900 p-6 rounded-lg shadow border border-slate-800">
+              <h3 className="text-slate-400 text-sm font-medium">
+                Overdue Payables
+              </h3>
+              <p className="text-3xl font-bold text-red-400 mt-1">
+                {formatCurrency(stats?.overdueAmount || 0, settings)}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {stats?.overdueCount || 0} overdue GRNs
+              </p>
+            </div>
+          </div>
+
+          {/* Vendor Breakdown */}
+          <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-800">
+              <h3 className="text-lg font-semibold text-white">
+                Supplier Balance Summary
+              </h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-800 text-sm">
+                <thead className="bg-slate-950 text-xs text-slate-400 uppercase">
+                  <tr>
+                    <th className="px-6 py-3 text-left">Supplier</th>
+                    <th className="px-6 py-3 text-right">GRNs</th>
+                    <th className="px-6 py-3 text-right">Total Billed</th>
+                    <th className="px-6 py-3 text-right">Paid</th>
+                    <th className="px-6 py-3 text-right">Balance Due</th>
+                    <th className="px-6 py-3 text-right">Overdue</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {(payablesData?.vendorBreakdown || []).length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={6}
+                        className="px-6 py-8 text-center text-slate-500"
+                      >
+                        No confirmed GRNs in this period.
+                      </td>
+                    </tr>
+                  ) : (
+                    payablesData.vendorBreakdown.map((vb) => (
+                      <tr key={vb.vendorId} className="hover:bg-slate-800/40">
+                        <td className="px-6 py-3 text-white font-medium">
+                          {vb.vendorName}
+                        </td>
+                        <td className="px-6 py-3 text-right text-slate-300">
+                          {vb.grnCount}
+                        </td>
+                        <td className="px-6 py-3 text-right text-slate-200">
+                          {formatCurrency(vb.totalBilled, settings)}
+                        </td>
+                        <td className="px-6 py-3 text-right text-green-400">
+                          {formatCurrency(vb.totalPaid, settings)}
+                        </td>
+                        <td className="px-6 py-3 text-right text-amber-400 font-semibold">
+                          {formatCurrency(vb.balanceDue, settings)}
+                        </td>
+                        <td className="px-6 py-3 text-right text-red-400">
+                          {formatCurrency(vb.overdueAmount, settings)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Open / Recent GRNs */}
+          <div className="bg-slate-900 rounded-lg border border-slate-800 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-white">
+                Supplier Bills (Confirmed GRNs)
+              </h3>
+              <Link
+                to="/grns"
+                className="text-sm text-blue-400 hover:underline"
+              >
+                Manage GRNs & Payments →
+              </Link>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-800 text-sm">
+                <thead className="bg-slate-950 text-xs text-slate-400 uppercase">
+                  <tr>
+                    <th className="px-6 py-3 text-left">GRN #</th>
+                    <th className="px-6 py-3 text-left">Supplier</th>
+                    <th className="px-6 py-3 text-left">Bill #</th>
+                    <th className="px-6 py-3 text-left">Due Date</th>
+                    <th className="px-6 py-3 text-right">Total</th>
+                    <th className="px-6 py-3 text-right">Paid</th>
+                    <th className="px-6 py-3 text-right">Balance Due</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800">
+                  {(payablesData?.grns || []).length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="px-6 py-8 text-center text-slate-500"
+                      >
+                        No confirmed GRNs found.
+                      </td>
+                    </tr>
+                  ) : (
+                    payablesData.grns.map((g) => (
+                      <tr key={g._id} className="hover:bg-slate-800/40">
+                        <td className="px-6 py-3">
+                          <Link
+                            to={`/grns/${g._id}`}
+                            className="text-blue-400 hover:underline font-medium"
+                          >
+                            {g.grnNumber}
+                          </Link>
+                        </td>
+                        <td className="px-6 py-3 text-slate-200">
+                          {g.vendor?.name || g.vendorInfo?.name || "-"}
+                        </td>
+                        <td className="px-6 py-3 text-slate-400">
+                          {g.supplierInvoiceNumber || "-"}
+                        </td>
+                        <td className="px-6 py-3 text-slate-400">
+                          {g.dueDate
+                            ? new Date(g.dueDate).toLocaleDateString()
+                            : "-"}
+                        </td>
+                        <td className="px-6 py-3 text-right text-white">
+                          {formatCurrency(g.total || 0, settings)}
+                        </td>
+                        <td className="px-6 py-3 text-right text-green-400">
+                          {formatCurrency(g.amountPaid || 0, settings)}
+                        </td>
+                        <td className="px-6 py-3 text-right text-amber-400 font-semibold">
+                          {formatCurrency(g.balanceDue || 0, settings)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

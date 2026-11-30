@@ -42,6 +42,12 @@ import Users from "./pages/Users";
 import MediaLibrary from "./pages/MediaLibrary";
 import DeliveryTracking from "./pages/DeliveryTracking";
 import OutstandingInvoices from "./pages/OutstandingInvoices";
+import PurchaseOrders from "./pages/PurchaseOrders";
+import PurchaseOrderForm from "./pages/PurchaseOrderForm";
+import PurchaseOrderView from "./pages/PurchaseOrderView";
+import GRNs from "./pages/GRNs";
+import GRNForm from "./pages/GRNForm";
+import GRNView from "./pages/GRNView";
 
 function App() {
   const [isFirstRun, setIsFirstRun] = useState(null);
@@ -165,6 +171,14 @@ function App() {
               <Route path="/payments" element={<Payments />} />
               <Route path="/expenses" element={<Expenses />} />
               <Route path="/vendors" element={<Vendors />} />
+              <Route path="/purchase-orders" element={<PurchaseOrders />} />
+              <Route path="/purchase-orders/create" element={<PurchaseOrderForm />} />
+              <Route path="/purchase-orders/edit/:id" element={<PurchaseOrderForm />} />
+              <Route path="/purchase-orders/:id" element={<PurchaseOrderView />} />
+              <Route path="/grns" element={<GRNs />} />
+              <Route path="/grns/create" element={<GRNForm />} />
+              <Route path="/grns/edit/:id" element={<GRNForm />} />
+              <Route path="/grns/:id" element={<GRNView />} />
               <Route path="/media-library" element={<MediaLibrary />} />
 
               {/* Manager & Admin routes */}

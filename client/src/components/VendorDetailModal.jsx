@@ -284,7 +284,7 @@ const VendorDetailModal = ({ vendorId, onClose }) => {
                   color="blue"
                 />
                 <StatCard
-                  label="Total Spent"
+                  label="Expenses Spent"
                   value={fmt(data.stats.totalAmount)}
                   sub="all time"
                   color="red"
@@ -294,6 +294,24 @@ const VendorDetailModal = ({ vendorId, onClose }) => {
                   value={Object.keys(data.stats.categoryBreakdown).length}
                   sub="expense types"
                   color="purple"
+                />
+                <StatCard
+                  label="Total Purchases (GRNs)"
+                  value={fmt(data.stats.totalPurchases || 0)}
+                  sub={`${data.stats.grnCount || 0} confirmed GRNs`}
+                  color="blue"
+                />
+                <StatCard
+                  label="Paid to Supplier"
+                  value={fmt(data.stats.totalPaid || 0)}
+                  sub={`${data.supplierPayments?.length || 0} payments`}
+                  color="green"
+                />
+                <StatCard
+                  label="Outstanding Payable"
+                  value={fmt(data.stats.outstandingPayable || 0)}
+                  sub={`${data.stats.poCount || 0} POs`}
+                  color="yellow"
                 />
               </div>
 
@@ -488,6 +506,95 @@ const VendorDetailModal = ({ vendorId, onClose }) => {
                     </div>
                   )}
                 </div>
+              )}
+
+              {/* Purchase Orders & GRNs */}
+              {(data.grns?.length > 0 || data.purchaseOrders?.length > 0) && (
+                <Section
+                  title={`Purchase Orders (${data.purchaseOrders?.length || 0}) & GRNs (${data.grns?.length || 0})`}
+                  icon={FileText}
+                  accent="yellow"
+                >
+                  {data.grns?.length > 0 && (
+                    <div className="overflow-x-auto mt-3">
+                      <p className="text-xs text-slate-400 uppercase font-medium mb-2">
+                        Confirmed GRNs
+                      </p>
+                      <table className="min-w-full text-sm">
+                        <thead>
+                          <tr className="text-xs text-slate-500 uppercase border-b border-slate-700">
+                            <th className="pb-2 text-left">GRN #</th>
+                            <th className="pb-2 text-left">Bill #</th>
+                            <th className="pb-2 text-left">Date</th>
+                            <th className="pb-2 text-right">Total</th>
+                            <th className="pb-2 text-right">Paid</th>
+                            <th className="pb-2 text-right">Balance</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800">
+                          {data.grns.map((g) => (
+                            <tr key={g._id}>
+                              <td className="py-2 text-blue-400 font-medium">
+                                {g.grnNumber}
+                              </td>
+                              <td className="py-2 text-slate-300">
+                                {g.supplierInvoiceNumber || "-"}
+                              </td>
+                              <td className="py-2 text-slate-400">
+                                {fmtDate(g.receivedDate)}
+                              </td>
+                              <td className="py-2 text-right text-slate-200">
+                                {fmtFull(g.total)}
+                              </td>
+                              <td className="py-2 text-right text-green-400">
+                                {fmtFull(g.amountPaid)}
+                              </td>
+                              <td className="py-2 text-right text-amber-400 font-semibold">
+                                {fmtFull(g.balanceDue)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {data.purchaseOrders?.length > 0 && (
+                    <div className="overflow-x-auto mt-4">
+                      <p className="text-xs text-slate-400 uppercase font-medium mb-2">
+                        Purchase Orders
+                      </p>
+                      <table className="min-w-full text-sm">
+                        <thead>
+                          <tr className="text-xs text-slate-500 uppercase border-b border-slate-700">
+                            <th className="pb-2 text-left">PO #</th>
+                            <th className="pb-2 text-left">Date</th>
+                            <th className="pb-2 text-left">Status</th>
+                            <th className="pb-2 text-right">Total</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-800">
+                          {data.purchaseOrders.map((po) => (
+                            <tr key={po._id}>
+                              <td className="py-2 text-blue-400 font-medium">
+                                {po.poNumber}
+                              </td>
+                              <td className="py-2 text-slate-400">
+                                {fmtDate(po.poDate)}
+                              </td>
+                              <td className="py-2 text-slate-300 capitalize">
+                                {(po.status || "").replace("_", " ")}
+                              </td>
+                              <td className="py-2 text-right text-slate-200">
+                                {fmtFull(po.total)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </Section>
               )}
 
               {/* Expenses table */}

@@ -218,7 +218,8 @@ function buildDateFieldFilter(start, end, field = "date") {
  * Compute IFRS 15 / SLFRS 15 accrual sales, tax, bad debt, cash collected, expenses, and profit.
  */
 async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
-  const { Invoice, Payment, Expense } = getTenantModels(dbConnection);
+  const { Invoice, Payment, Expense, SupplierPayment } =
+    getTenantModels(dbConnection);
   const baseCode = baseCurrencyCode || (await getBaseCurrencyCode(dbConnection));
   const invMultiplier = mongoBaseMultiplierExpr(baseCode);
   const payInvMultiplier = mongoBaseMultiplierExpr(baseCode, "invoiceDoc.");
@@ -226,7 +227,8 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
   const invoiceMatch = buildSalesInvoiceMatch(start, end);
   const dateFilter = buildDateFieldFilter(start, end, "date");
 
-  const [invoiceStats, paymentStats, expenseStats] = await Promise.all([
+  const [invoiceStats, paymentStats, expenseStats, supplierPaymentStats] =
+    await Promise.all([
     Invoice.aggregate([
       { $match: invoiceMatch },
       {
@@ -351,6 +353,15 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
         },
       },
     ]),
+    SupplierPayment.aggregate([
+      { $match: { status: "active", ...dateFilter } },
+      {
+        $group: {
+          _id: null,
+          supplierPaymentsPaid: { $sum: { $ifNull: ["$amount", 0] } },
+        },
+      },
+    ]),
   ]);
 
   const inv = invoiceStats[0] || {};
@@ -364,6 +375,8 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
   const cashCollected = paymentStats[0]?.cashCollected || 0;
   const grossExpenses = expenseStats[0]?.grossExpenses || 0;
   const inputTax = expenseStats[0]?.inputTax || 0;
+  const supplierPaymentsPaid =
+    supplierPaymentStats[0]?.supplierPaymentsPaid || 0;
   const totalExpenses = grossExpenses - inputTax;
   const grossProfit = netSales - cogs;
   const grossMargin = netSales > 0 ? (grossProfit / netSales) * 100 : 0;
@@ -385,8 +398,9 @@ async function getSalesSummary({ dbConnection, start, end, baseCurrencyCode }) {
     cashCollected,
     grossExpenses,
     totalExpenses,
+    supplierPaymentsPaid,
     netProfit: grossProfit - totalExpenses - badDebt,
-    netCashFlow: cashCollected - grossExpenses,
+    netCashFlow: cashCollected - grossExpenses - supplierPaymentsPaid,
   };
 }
 
@@ -1020,6 +1034,107 @@ async function getTaxReport({ dbConnection, start, end, baseCurrencyCode }) {
   };
 }
 
+/**
+ * Compute Supplier Payables & GRN aging report from confirmed GoodsReceivedNotes.
+ */
+async function getSupplierPayablesReport({
+  dbConnection,
+  start,
+  end,
+  vendorId,
+}) {
+  const { GoodsReceivedNote } = getTenantModels(dbConnection);
+  const filter = { status: "confirmed" };
+
+  if (start || end) {
+    filter.receivedDate = {};
+    if (start) filter.receivedDate.$gte = start;
+    if (end) filter.receivedDate.$lte = end;
+  }
+  if (vendorId && vendorId !== "all") {
+    filter.vendor = vendorId;
+  }
+
+  const grns = await GoodsReceivedNote.find(filter)
+    .populate("vendor", "name email phone contactPerson")
+    .populate("purchaseOrder", "poNumber")
+    .sort({ dueDate: 1, receivedDate: -1 })
+    .lean();
+
+  const now = new Date();
+  let totalBilled = 0;
+  let totalPaid = 0;
+  let totalOutstanding = 0;
+  let overdueAmount = 0;
+  let overdueCount = 0;
+  let unpaidCount = 0;
+  let partiallyPaidCount = 0;
+  let paidCount = 0;
+
+  const vendorMap = new Map();
+
+  for (const g of grns) {
+    const total = Number(g.total) || 0;
+    const paid = Number(g.amountPaid) || 0;
+    const balance =
+      g.balanceDue !== undefined ? Number(g.balanceDue) || 0 : Math.max(0, total - paid);
+    const isOverdue = balance > 0 && g.dueDate && new Date(g.dueDate) < now;
+
+    totalBilled += total;
+    totalPaid += paid;
+    totalOutstanding += balance;
+
+    if (isOverdue) {
+      overdueAmount += balance;
+      overdueCount += 1;
+    }
+
+    if (g.paymentStatus === "paid") paidCount += 1;
+    else if (g.paymentStatus === "partially_paid") partiallyPaidCount += 1;
+    else unpaidCount += 1;
+
+    const vId = g.vendor?._id ? String(g.vendor._id) : String(g.vendor || "unknown");
+    const vName = g.vendor?.name || g.vendorInfo?.name || "Unknown Vendor";
+    if (!vendorMap.has(vId)) {
+      vendorMap.set(vId, {
+        vendorId: vId,
+        vendorName: vName,
+        grnCount: 0,
+        totalBilled: 0,
+        totalPaid: 0,
+        balanceDue: 0,
+        overdueAmount: 0,
+      });
+    }
+    const entry = vendorMap.get(vId);
+    entry.grnCount += 1;
+    entry.totalBilled += total;
+    entry.totalPaid += paid;
+    entry.balanceDue += balance;
+    if (isOverdue) entry.overdueAmount += balance;
+  }
+
+  const vendorBreakdown = Array.from(vendorMap.values()).sort(
+    (a, b) => b.balanceDue - a.balanceDue || b.totalBilled - a.totalBilled,
+  );
+
+  return {
+    summary: {
+      totalBilled,
+      totalPaid,
+      totalOutstanding,
+      overdueAmount,
+      overdueCount,
+      unpaidCount,
+      partiallyPaidCount,
+      paidCount,
+      grnCount: grns.length,
+    },
+    vendorBreakdown,
+    grns,
+  };
+}
+
 module.exports = {
   VALID_SALES_STATUSES,
   OUTSTANDING_STATUSES,
@@ -1042,4 +1157,5 @@ module.exports = {
   getExpensesList,
   getOutstandingReport,
   getTaxReport,
+  getSupplierPayablesReport,
 };

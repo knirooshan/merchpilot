@@ -160,6 +160,57 @@ export function invalidateOnVendorMutation(queryClient) {
     ["vendors"],
     ["vendorSummary"],
     ["expenses"],
+    ["purchaseOrders"],
+    ["grns"],
+    ["supplierPayments"],
+    ["reportsPayables"],
+    ["dashboardActivities"],
+    ["activityLogs"],
+  ]);
+}
+
+/** Invalidate queries affected by creating, updating, or deleting a Purchase Order. */
+export function invalidateOnPOMutation(queryClient) {
+  return invalidateKeys(queryClient, [
+    ["purchaseOrders"],
+    ["purchaseOrder"],
+    ["grns"],
+    ["grn"],
+    ["vendorSummary"],
+    ["dashboardActivities"],
+    ["activityLogs"],
+  ]);
+}
+
+/** Invalidate queries affected by creating, updating, confirming, cancelling, or deleting a GRN. */
+export function invalidateOnGRNMutation(queryClient) {
+  return invalidateKeys(queryClient, [
+    ["grns"],
+    ["grn"],
+    ["purchaseOrders"],
+    ["purchaseOrder"],
+    ["products"],
+    ["vendorSummary"],
+    ["reportsPayables"],
+    ["reportsProfitLoss"],
+    ["dashboardStats"],
+    ["dashboardActivities"],
+    ["activityLogs"],
+  ]);
+}
+
+/** Invalidate queries affected by recording, updating, or deleting a supplier payment. */
+export function invalidateOnSupplierPaymentMutation(queryClient) {
+  return invalidateKeys(queryClient, [
+    ["supplierPayments"],
+    ["grns"],
+    ["grn"],
+    ["purchaseOrders"],
+    ["purchaseOrder"],
+    ["vendorSummary"],
+    ["reportsPayables"],
+    ["reportsProfitLoss"],
+    ["dashboardStats"],
     ["dashboardActivities"],
     ["activityLogs"],
   ]);

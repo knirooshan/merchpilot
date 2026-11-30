@@ -12,6 +12,7 @@ const {
   getExpensesList,
   getOutstandingReport,
   getTaxReport,
+  getSupplierPayablesReport,
 } = require("../services/reportingService");
 
 // @desc    Get Dashboard Stats (Reports Summary)
@@ -139,6 +140,7 @@ const getProfitLossReport = async (req, res) => {
         grossMargin: summary.grossMargin,
         totalExpenses: summary.totalExpenses,
         grossExpenses: summary.grossExpenses,
+        supplierPaymentsPaid: summary.supplierPaymentsPaid,
         badDebt: summary.badDebt,
         netProfit: summary.netProfit,
         cashCollected: summary.cashCollected,
@@ -207,10 +209,33 @@ const getTaxSummaryReport = async (req, res) => {
   }
 };
 
+// @desc    Get Supplier Payables Report
+// @route   GET /api/reports/payables
+// @access  Private
+const getPayablesReport = async (req, res) => {
+  try {
+    const { startDate, endDate, vendor } = req.query;
+    const timezone = getSafeTimezone(await getTenantTimezone(req.dbConnection));
+    const { start, end } = resolveDateRange(startDate, endDate, timezone);
+
+    const result = await getSupplierPayablesReport({
+      dbConnection: req.dbConnection,
+      start,
+      end,
+      vendorId: vendor,
+    });
+
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   getDashboardStats,
   getSalesReport,
   getProfitLossReport,
   getOutstandingSummary,
   getTaxSummaryReport,
+  getPayablesReport,
 };

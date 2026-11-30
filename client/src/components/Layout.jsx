@@ -21,6 +21,8 @@ import {
   Image,
   Truck,
   AlertCircle,
+  ClipboardList,
+  PackageCheck,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import { isAdmin, canViewReports } from "../utils/permissions";
@@ -56,6 +58,8 @@ const Layout = () => {
     },
     { name: "Customers", href: "/customers", icon: Users },
     { name: "Vendors", href: "/vendors", icon: Users },
+    { name: "Purchase Orders", href: "/purchase-orders", icon: ClipboardList },
+    { name: "GRNs & Payables", href: "/grns", icon: PackageCheck },
     { name: "Payments", href: "/payments", icon: FileText },
     { name: "Expenses", href: "/expenses", icon: DollarSign },
     { name: "Media Library", href: "/media-library", icon: Image },
