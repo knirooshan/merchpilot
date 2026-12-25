@@ -85,7 +85,7 @@ const schema = {
     description:
       "Key for encrypting SMTP passwords and API keys at rest (32+ random characters)",
     validate: (v) =>
-      v.length >= 32 || "SETTINGS_ENC_KEY must be at least 32 characters",
+      !v || v.length >= 32 || "SETTINGS_ENC_KEY must be at least 32 characters",
   },
   WOO_URL: {
     type: "url",
