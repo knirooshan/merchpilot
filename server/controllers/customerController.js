@@ -399,21 +399,24 @@ const syncCustomers = async (req, res) => {
     const syncedCustomers = [];
 
     for (const c of wooCustomers) {
+      // Only what invoicing and delivery need. The store username, role and
+      // avatar are not copied (PDPA s.7, minimisation).
       const customerData = {
         wooId: c.id,
         email: c.email,
         firstName: c.first_name,
         lastName: c.last_name,
-        role: c.role,
-        username: c.username,
         billing: c.billing,
         shipping: c.shipping,
-        avatar_url: c.avatar_url,
       };
 
       const customer = await Customer.findOneAndUpdate(
         { wooId: c.id },
-        customerData,
+        {
+          $set: customerData,
+          // Clear values copied by older versions of the sync
+          $unset: { role: 1, username: 1, avatar_url: 1 },
+        },
         { new: true, upsert: true },
       );
       syncedCustomers.push(customer);

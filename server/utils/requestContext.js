@@ -5,14 +5,9 @@ const asyncLocalStorage = new AsyncLocalStorage();
 const contextMiddleware = (req, res, next) => {
   const store = new Map();
   asyncLocalStorage.run(store, () => {
-    // Extract IP address with proper handling for localhost and proxies
-    let ip =
-      req.headers["x-forwarded-for"] ||
-      req.headers["x-real-ip"] ||
-      req.connection.remoteAddress ||
-      req.socket.remoteAddress ||
-      req.connection.socket?.remoteAddress ||
-      req.ip;
+    // req.ip follows the app's "trust proxy" setting, so a client cannot
+    // fake its address with its own X-Forwarded-For header (PDPA s.8)
+    let ip = req.ip || req.socket?.remoteAddress;
 
     // Convert IPv6 localhost to IPv4 for readability
     if (ip === "::1" || ip === "::ffff:127.0.0.1") {

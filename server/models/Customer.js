@@ -8,6 +8,7 @@ const customerSchema = new mongoose.Schema(
     firstName: { type: String },
     lastName: { type: String },
     taxNumber: { type: String },
+    // No longer filled by the WooCommerce sync; kept so old values can be cleared
     role: { type: String },
     username: { type: String },
     billing: {
