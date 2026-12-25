@@ -3,6 +3,10 @@ const axios = require("axios");
 const sharp = require("sharp");
 const { getTaxDisplay } = require("../utils/taxDisplay");
 
+// Short privacy notice link for document footers (PDPA s.11)
+const privacyNoteSuffix = (settings) =>
+  settings?.privacy?.noticeUrl ? ` | Privacy notice: ${settings.privacy.noticeUrl}` : "";
+
 const DEFAULT_DOCUMENT_COLORS = {
   invoicePrimary: "#1E3A8A",
   invoiceAccent: "#1E3A8A",
@@ -867,7 +871,7 @@ const generateInvoicePDF = async (invoice, settings) => {
           .fillColor("#9CA3AF")
           .fontSize(6.5)
           .text(
-            `This is a computer-generated ${docTypeName}. No signature is required. | Page ${i + 1} of ${range.count}`,
+            `This is a computer-generated ${docTypeName}. No signature is required.${privacyNoteSuffix(settings)} | Page ${i + 1} of ${range.count}`,
             LEFT,
             doc.page.height - 18,
             { width: PAGE_WIDTH, align: "center" },
@@ -1585,7 +1589,7 @@ const generateQuotationPDF = async (quotation, settings) => {
           .fillColor("#9CA3AF")
           .fontSize(6.5)
           .text(
-            `This is a computer-generated Quotation. No signature is required. | Page ${i + 1} of ${range.count}`,
+            `This is a computer-generated Quotation. No signature is required.${privacyNoteSuffix(settings)} | Page ${i + 1} of ${range.count}`,
             LEFT,
             doc.page.height - 18,
             { width: PAGE_WIDTH, align: "center" },

@@ -95,6 +95,18 @@ const updateSettings = async (req, res) => {
       settings.tax = req.body.tax || settings.tax;
       settings.dateTime = req.body.dateTime || settings.dateTime;
       settings.terms = req.body.terms || settings.terms;
+      if (req.body.privacy) {
+        const noticeUrl = String(req.body.privacy.noticeUrl || "").trim();
+        if (noticeUrl && !/^https?:\/\//i.test(noticeUrl)) {
+          return res.status(400).json({
+            message: "Privacy notice link must start with http:// or https://",
+          });
+        }
+        settings.privacy = {
+          noticeUrl,
+          noticeText: String(req.body.privacy.noticeText || "").trim(),
+        };
+      }
       if (req.body.documentColors) {
         settings.documentColors = sanitizeDocumentColors(
           req.body.documentColors,

@@ -52,6 +52,11 @@ const settingsSchema = new mongoose.Schema(
       timeFormat: { type: String, default: "12h" }, // 12h, 24h
       timezone: { type: String, default: "UTC" }, // IANA timezone, e.g. "UTC", "America/New_York"
     },
+    // Privacy notice shown on documents (PDPA s.11, transparency)
+    privacy: {
+      noticeUrl: { type: String, default: "", trim: true },
+      noticeText: { type: String, default: "", trim: true, maxlength: 200 },
+    },
     terms: {
       invoice: { type: String, default: "" },
       quotation: { type: String, default: "" },

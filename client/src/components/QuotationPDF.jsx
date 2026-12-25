@@ -796,6 +796,13 @@ const QuotationPDF = ({ quotation, settings }) => {
           <Text style={styles.footerNote}>
             This is a computer-generated Quotation. No signature is required.
           </Text>
+          {(settings?.privacy?.noticeText || settings?.privacy?.noticeUrl) && (
+            <Text style={styles.footerNote}>
+              {[settings.privacy.noticeText, settings.privacy.noticeUrl]
+                .filter(Boolean)
+                .join(" ")}
+            </Text>
+          )}
         </View>
       </Page>
     </Document>
