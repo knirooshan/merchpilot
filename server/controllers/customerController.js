@@ -1,6 +1,23 @@
 const { getTenantModels } = require("../models/tenantModels");
 const { getWooCustomers } = require("../services/wooService");
 
+// Roles that may list or export the whole customer base. Editors only get
+// small paginated searches, which the POS and document forms use.
+// PDPA s.7 (minimisation) and s.10 (access control)
+const BULK_ACCESS_ROLES = ["admin", "manager"];
+const EDITOR_MAX_PAGE_SIZE = 50;
+
+// Fields a customer update may change
+const UPDATABLE_FIELDS = [
+  "salutation",
+  "email",
+  "firstName",
+  "lastName",
+  "taxNumber",
+  "billing",
+  "shipping",
+];
+
 // @desc    Get all customers (with optional server-side search and pagination)
 // @route   GET /api/customers
 // @access  Private
@@ -42,13 +59,41 @@ const getCustomers = async (req, res) => {
       ];
     }
 
+    const canBulkAccess = BULK_ACCESS_ROLES.includes(req.user?.role);
+
     if (!isPaginated) {
+      if (!canBulkAccess) {
+        return res.status(403).json({
+          message: "Only admins and managers can list or export all customers",
+          code: "FORBIDDEN",
+        });
+      }
+
       const customers = await Customer.find(filter).sort({ createdAt: -1 });
+
+      // Record full-list reads (exports) in the activity log
+      try {
+        const { ActivityLog } = getTenantModels(req.dbConnection);
+        await ActivityLog.create({
+          user: req.user?._id,
+          action: "Export customers",
+          collectionName: "customers",
+          method: req.method,
+          url: req.originalUrl,
+          changes: { count: customers.length, search: search || undefined },
+        });
+      } catch (logError) {
+        console.error("Failed to log customer export:", logError);
+      }
+
       return res.json(customers);
     }
 
     const currentPage = Math.max(1, Number(page || pageNumber) || 1);
-    const perPage = Math.max(1, Number(limit || pageSize) || 15);
+    const requestedPerPage = Math.max(1, Number(limit || pageSize) || 15);
+    const perPage = canBulkAccess
+      ? requestedPerPage
+      : Math.min(requestedPerPage, EDITOR_MAX_PAGE_SIZE);
 
     const total = await Customer.countDocuments(filter);
     const customers = await Customer.find(filter)
@@ -166,9 +211,14 @@ const updateCustomer = async (req, res) => {
       });
     }
 
+    const update = {};
+    for (const field of UPDATABLE_FIELDS) {
+      if (req.body[field] !== undefined) update[field] = req.body[field];
+    }
+
     const updatedCustomer = await Customer.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: update },
       { new: true, runValidators: true },
     );
 
