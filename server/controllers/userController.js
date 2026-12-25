@@ -167,7 +167,11 @@ const updateUser = async (req, res) => {
 
     if (name) user.name = name;
     if (role) user.role = role;
-    if (password) user.password = password;
+    if (password) {
+      user.password = password;
+      // End this user's existing sessions
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+    }
 
     const updatedUser = await user.save();
 

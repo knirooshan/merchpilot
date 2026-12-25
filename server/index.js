@@ -9,6 +9,10 @@ async function start() {
   const tenantMiddleware = require("./middleware/tenantMiddleware");
   const activityLogger = require("./middleware/activityLogger");
   const { contextMiddleware } = require("./utils/requestContext");
+  const {
+    securityHeaders,
+    corsOptionsDelegate,
+  } = require("./middleware/securityHeaders");
 
   const app = express();
 
@@ -16,9 +20,12 @@ async function start() {
   app.set("trust proxy", 1);
 
   // Middleware
-  app.use(cors());
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use(cors(corsOptionsDelegate));
+  // Large enough for base64 PDFs and logos, small enough to limit abuse
+  app.use(express.json({ limit: "15mb" }));
+  app.use(express.urlencoded({ limit: "15mb", extended: true }));
 
   app.use(contextMiddleware);
   app.use(tenantMiddleware);

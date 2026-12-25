@@ -153,7 +153,12 @@ const Tenants = () => {
   };
 
   const handleResendEmail = (id) => {
-    if (!window.confirm("Resend the welcome email to this tenant?")) return;
+    if (
+      !window.confirm(
+        "Resend the welcome email? A new passkey will be sent and the old one will stop working.",
+      )
+    )
+      return;
     resendEmailMutation.mutate(id);
   };
 

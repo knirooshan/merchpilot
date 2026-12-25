@@ -29,8 +29,12 @@ const tenantSchema = new mongoose.Schema(
       required: false, // Required for setup
     },
     setupPasskey: {
-      type: String,
+      type: String, // sha256 hash of the passkey (older tenants: plain text)
       select: false, // Hide by default
+    },
+    setupPasskeyExpiresAt: {
+      type: Date,
+      select: false,
     },
     isSetupComplete: {
       type: Boolean,

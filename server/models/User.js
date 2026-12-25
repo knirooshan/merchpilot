@@ -21,6 +21,11 @@ const userSchema = new mongoose.Schema(
       enum: ["admin", "manager", "editor"],
       default: "admin",
     },
+    // Bumped on logout and password change to revoke existing tokens
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
