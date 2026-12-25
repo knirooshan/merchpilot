@@ -67,6 +67,7 @@ async function start() {
   app.use("/api/tenants", require("./routes/tenantRoutes"));
   app.use("/api/admin/settings", require("./routes/adminSettingsRoutes"));
   app.use("/api/media", require("./routes/mediaRoutes"));
+  app.use("/api/data-requests", require("./routes/dataRequestRoutes"));
 
   // Serve static files from uploads directory
   app.get("/", (req, res) => {

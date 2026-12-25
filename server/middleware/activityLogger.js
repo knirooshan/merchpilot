@@ -29,6 +29,7 @@ const activityLogger = async (req, res, next) => {
         "/api/payments",
         "/api/activity-logs",
         "/api/first-run",
+        "/api/data-requests",
       ];
 
       if (skipRoutes.some((route) => req.originalUrl.startsWith(route))) {

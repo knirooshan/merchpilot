@@ -257,6 +257,60 @@ const deleteCustomer = async (req, res) => {
   }
 };
 
+// @desc    Export everything stored about a customer (access request)
+// @route   GET /api/customers/:id/export
+// @access  Private/Admin, Manager
+// PDPA s.13 (right of access, once Part II starts)
+const exportCustomerData = async (req, res) => {
+  try {
+    const { Customer, Order, Invoice, Payment, Quotation, Delivery, ActivityLog } =
+      getTenantModels(req.dbConnection);
+
+    const customer = await Customer.findById(req.params.id).lean();
+    if (!customer) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+
+    const [orders, invoices, payments, quotations] = await Promise.all([
+      Order.find({ customer: customer._id }).lean(),
+      Invoice.find({ customer: customer._id }).lean(),
+      Payment.find({ customer: customer._id }).lean(),
+      Quotation.find({ customer: customer._id }).lean(),
+    ]);
+    // Deliveries are linked through the customer's invoices
+    const deliveries = await Delivery.find({
+      invoice: { $in: invoices.map((inv) => inv._id) },
+    }).lean();
+
+    try {
+      await ActivityLog.create({
+        user: req.user?._id,
+        action: "Export customer data",
+        collectionName: "customers",
+        documentId: customer._id,
+        method: req.method,
+        url: req.originalUrl,
+      });
+    } catch (logError) {
+      console.error("Failed to log customer data export:", logError);
+    }
+
+    const filename = `customer-data-${customer._id}.json`;
+    res.set("Content-Disposition", `attachment; filename="${filename}"`);
+    res.json({
+      exportedAt: new Date().toISOString(),
+      customer,
+      orders,
+      invoices,
+      payments,
+      quotations,
+      deliveries,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
 // @desc    Erase a customer's personal data but keep their sales records
 // @route   POST /api/customers/:id/anonymise
 // @access  Private/Admin
@@ -485,4 +539,5 @@ module.exports = {
   syncCustomers,
   getCustomerSummary,
   anonymiseCustomer,
+  exportCustomerData,
 };
