@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { encryptSecretsPlugin } = require("../../utils/secretBox");
 
 const systemSettingsSchema = new mongoose.Schema(
   {
@@ -20,5 +21,7 @@ const systemSettingsSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+systemSettingsSchema.plugin(encryptSecretsPlugin);
 
 module.exports = systemSettingsSchema;

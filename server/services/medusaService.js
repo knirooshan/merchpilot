@@ -6,6 +6,7 @@
  */
 
 const axios = require("axios");
+const { decryptSecret } = require("../utils/secretBox");
 
 /**
  * Build an axios instance pre-configured for the Medusa Admin API.
@@ -16,7 +17,7 @@ const buildClient = ({ url, apiKey }) => {
   return axios.create({
     baseURL: url.replace(/\/$/, "") + "/admin",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: `Bearer ${decryptSecret(apiKey)}`,
       "Content-Type": "application/json",
     },
   });

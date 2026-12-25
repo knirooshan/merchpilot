@@ -40,6 +40,7 @@ const AdminSettings = () => {
           port: adminSettingsData.smtp?.port || 587,
           user: adminSettingsData.smtp?.user || "",
           pass: adminSettingsData.smtp?.pass || "",
+          hasPass: adminSettingsData.smtp?.hasPass || false,
           secure: adminSettingsData.smtp?.secure || false,
           fromName: adminSettingsData.smtp?.fromName || "",
           fromEmail: adminSettingsData.smtp?.fromEmail || "",
@@ -193,6 +194,10 @@ const AdminSettings = () => {
               type="password"
               value={formData.smtp.pass}
               onChange={(e) => handleChange("smtp", "pass", e.target.value)}
+              placeholder={
+                formData.smtp.hasPass ? "Saved. Leave blank to keep it." : ""
+              }
+              autoComplete="new-password"
               className="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>

@@ -389,8 +389,12 @@ const Settings = () => {
               <input
                 type="password"
                 name="pass"
-                value={formData.smtp.pass}
+                value={formData.smtp?.pass || ""}
                 onChange={(e) => handleChange(e, "smtp")}
+                placeholder={
+                  formData.smtp?.hasPass ? "Saved. Leave blank to keep it." : ""
+                }
+                autoComplete="new-password"
                 className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
               />
             </div>
@@ -1081,7 +1085,12 @@ const Settings = () => {
                   value={formData.wooCommerce?.consumerSecret || ""}
                   onChange={(e) => handleChange(e, "wooCommerce")}
                   className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
-                  placeholder="cs_..."
+                  placeholder={
+                    formData.wooCommerce?.hasConsumerSecret
+                      ? "Saved. Leave blank to keep it."
+                      : "cs_..."
+                  }
+                  autoComplete="new-password"
                 />
               </div>
             </div>
@@ -1118,7 +1127,12 @@ const Settings = () => {
                   value={formData.medusa?.apiKey || ""}
                   onChange={(e) => handleChange(e, "medusa")}
                   className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-purple-600 focus:border-purple-600 sm:text-sm"
-                  placeholder="sk_..."
+                  placeholder={
+                    formData.medusa?.hasApiKey
+                      ? "Saved. Leave blank to keep it."
+                      : "sk_..."
+                  }
+                  autoComplete="new-password"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Found in your Medusa admin: Settings → API Keys → Create API

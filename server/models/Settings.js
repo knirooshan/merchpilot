@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { encryptSecretsPlugin } = require("../utils/secretBox");
 
 const settingsSchema = new mongoose.Schema(
   {
@@ -93,4 +94,6 @@ const settingsSchema = new mongoose.Schema(
 );
 
 // Don't compile model here
+settingsSchema.plugin(encryptSecretsPlugin);
+
 module.exports = settingsSchema;

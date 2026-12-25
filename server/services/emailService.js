@@ -1,4 +1,5 @@
 const nodemailer = require("nodemailer");
+const { decryptSecret } = require("../utils/secretBox");
 const Settings = require("../models/Settings"); // Tenant Settings Schema
 const { getCentralConnection } = require("./connectionManager");
 const SystemSettingsSchema = require("../models/central/SystemSettings"); // System Settings Schema
@@ -13,7 +14,7 @@ const createTransporter = (smtp) => {
     secure: smtp.secure,
     auth: {
       user: smtp.user,
-      pass: smtp.pass,
+      pass: decryptSecret(smtp.pass),
     },
     pool: true,
     maxConnections: 5,
