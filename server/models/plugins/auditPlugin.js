@@ -1,4 +1,31 @@
 const { getContext } = require("../../utils/requestContext");
+const { redact, isSensitivePath, REDACTED } = require("../../utils/redact");
+
+// Strip secrets (password hashes, SMTP passwords, API keys, bank numbers)
+// from an audit `changes` map before it is stored.
+const sanitizeChanges = (changes) => {
+  const out = {};
+  for (const [path, entry] of Object.entries(changes || {})) {
+    if (path.startsWith("_") && typeof entry === "string") {
+      out[path] = entry; // internal notes such as _note
+      continue;
+    }
+    if (isSensitivePath(path)) {
+      out[path] = {};
+      if (entry && "old" in entry) out[path].old = REDACTED;
+      if (entry && "new" in entry) out[path].new = REDACTED;
+      continue;
+    }
+    if (entry && typeof entry === "object" && ("old" in entry || "new" in entry)) {
+      out[path] = {};
+      if ("old" in entry) out[path].old = redact(entry.old);
+      if ("new" in entry) out[path].new = redact(entry.new);
+    } else {
+      out[path] = redact(entry);
+    }
+  }
+  return out;
+};
 
 const auditPlugin = (schema) => {
   // Helper to get ActivityLog model from connection
@@ -84,7 +111,7 @@ const auditPlugin = (schema) => {
             action,
             collectionName: doc.constructor.modelName,
             documentId: doc._id,
-            changes,
+            changes: sanitizeChanges(changes),
             ip,
             userAgent,
             method,
@@ -155,7 +182,7 @@ const auditPlugin = (schema) => {
         action: "update",
         collectionName: doc.constructor.modelName,
         documentId: doc._id,
-        changes,
+        changes: sanitizeChanges(changes),
         ip,
         userAgent,
         method,

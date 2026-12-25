@@ -1,5 +1,6 @@
 const { getTenantModels } = require("../models/tenantModels");
 const { getContext } = require("../utils/requestContext");
+const { redact } = require("../utils/redact");
 
 const activityLogger = async (req, res, next) => {
   // Capture the original end function to log after response is sent
@@ -37,14 +38,11 @@ const activityLogger = async (req, res, next) => {
       const ip = getContext("ip");
       const userAgent = getContext("userAgent");
 
-      // Sanitize body
-      const body = { ...req.body };
-      if (body.password) body.password = "***";
-      if (body.token) body.token = "***";
-      if (body.confirmPassword) body.confirmPassword = "***";
-      if (body.pdfBase64) body.pdfBase64 = "[PDF Data]";
-      if (body.image) body.image = "[Image Data]";
-      if (body.logo) body.logo = "[Logo Data]";
+      // Sanitize body, query and params (deep: nested passwords, SMTP
+      // passwords, passkeys, API secrets and bank numbers are redacted)
+      const body = redact(req.body || {});
+      const query = redact(req.query || {});
+      const params = redact(req.params || {});
 
       // Get tenant models
       if (!req.dbConnection) return;
@@ -81,8 +79,8 @@ const activityLogger = async (req, res, next) => {
       };
 
       if (Object.keys(body).length > 0) changes.body = body;
-      if (Object.keys(req.query).length > 0) changes.query = req.query;
-      if (Object.keys(req.params).length > 0) changes.params = req.params;
+      if (Object.keys(query).length > 0) changes.query = query;
+      if (Object.keys(params).length > 0) changes.params = params;
 
       // Extract collection name and document ID from URL if possible
       const parts = url.split("/");
