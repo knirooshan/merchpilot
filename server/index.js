@@ -80,6 +80,10 @@ async function start() {
   // Start email queue processor
   initQueueProcessor();
 
+  // Erase deleted tenants once their grace period ends
+  const { initTenantPurge } = require("./services/tenantPurgeService");
+  initTenantPurge();
+
   app.listen(PORT, () => { });
 }
 

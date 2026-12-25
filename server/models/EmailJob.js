@@ -39,5 +39,14 @@ const emailJobSchema = new mongoose.Schema({
   },
 });
 
+// Retention (PDPA s.9): finished jobs are removed after 30 days
+emailJobSchema.index(
+  { createdAt: 1 },
+  {
+    expireAfterSeconds: 30 * 24 * 60 * 60,
+    partialFilterExpression: { status: { $in: ["completed", "failed"] } },
+  },
+);
+
 // Don't compile model here
 module.exports = emailJobSchema;

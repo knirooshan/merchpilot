@@ -128,7 +128,7 @@ const Tenants = () => {
     },
     onSuccess: () => {
       invalidateOnTenantMutation(queryClient);
-      toast.success("Tenant deleted successfully");
+      toast.success("Tenant locked and scheduled for erasure");
     },
     onError: () => {
       toast.error("Failed to delete tenant");
@@ -165,7 +165,7 @@ const Tenants = () => {
   const handleDeleteTenant = (id) => {
     if (
       !window.confirm(
-        "Are you sure you want to delete this tenant? This action cannot be undone."
+        "Delete this tenant? It will be locked now, and its database and uploads will be erased after 30 days."
       )
     )
       return;

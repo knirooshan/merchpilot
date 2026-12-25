@@ -66,6 +66,18 @@ const schema = {
     description:
       "Extra allowed browser origins, comma separated, e.g. *.merchpilot.xyz (same host is always allowed)",
   },
+  ACTIVITY_LOG_RETENTION_DAYS: {
+    type: "number",
+    required: false,
+    default: 730,
+    description: "Days to keep activity log records before they expire",
+  },
+  TENANT_PURGE_GRACE_DAYS: {
+    type: "number",
+    required: false,
+    default: 30,
+    description: "Days between deleting a tenant and erasing its data",
+  },
   SETTINGS_ENC_KEY: {
     type: "string",
     required: false,

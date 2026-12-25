@@ -40,6 +40,14 @@ const tenantMiddleware = async (req, res, next) => {
       if (!tenant) {
         return res.status(404).json({ message: "Tenant not found" });
       }
+
+      // Deleted tenants are locked until their data is erased
+      if (tenant.scheduledPurgeAt) {
+        return res.status(410).json({
+          message: "This workspace has been closed",
+          code: "TENANT_CLOSED",
+        });
+      }
     }
 
     // 3. Setup Context

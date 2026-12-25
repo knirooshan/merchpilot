@@ -57,5 +57,16 @@ const activityLogSchema = mongoose.Schema(
   }
 );
 
+// Retention (PDPA s.9): logs hold IP addresses, user agents and record
+// snapshots, so they expire. Default 2 years; set ACTIVITY_LOG_RETENTION_DAYS.
+const retentionDays =
+  Number(process.env.ACTIVITY_LOG_RETENTION_DAYS) > 0
+    ? Number(process.env.ACTIVITY_LOG_RETENTION_DAYS)
+    : 730;
+activityLogSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: retentionDays * 24 * 60 * 60 },
+);
+
 // Don't compile model here
 module.exports = activityLogSchema;

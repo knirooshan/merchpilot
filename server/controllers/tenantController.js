@@ -1,6 +1,7 @@
 const { getCentralConnection } = require("../services/connectionManager");
 const { sendTenantWelcomeEmail } = require("../services/emailService");
 const { newPasskeyFields } = require("../utils/passkey");
+const { PURGE_GRACE_DAYS } = require("../services/tenantPurgeService");
 
 // Helper to get Tenant model from Central DB
 const getTenantModel = () => {
@@ -217,15 +218,44 @@ const generatePasskey = async (req, res) => {
 const deleteTenant = async (req, res) => {
   try {
     const Tenant = getTenantModel();
-    const tenant = await Tenant.findByIdAndDelete(req.params.id);
+    const tenant = await Tenant.findById(req.params.id);
 
     if (!tenant) {
       return res.status(404).json({ message: "Tenant not found" });
     }
 
-    // Note: The actual tenant database (dbName) is intentionally left intact.
+    // The tenant is locked now and its database and uploads are erased
+    // after the grace period, so its data is not kept forever.
+    const purgeAt = new Date(
+      Date.now() + PURGE_GRACE_DAYS * 24 * 60 * 60 * 1000,
+    );
+    tenant.isActive = false;
+    tenant.scheduledPurgeAt = purgeAt;
+    await tenant.save();
 
-    res.json({ message: "Tenant removed" });
+    res.json({
+      message: `Tenant locked. Its data will be erased on ${purgeAt.toISOString().slice(0, 10)}.`,
+      scheduledPurgeAt: purgeAt,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Cancel a scheduled tenant deletion
+// @route   POST /api/tenants/:id/restore
+// @access  Super Admin
+const restoreTenant = async (req, res) => {
+  try {
+    const Tenant = getTenantModel();
+    const tenant = await Tenant.findById(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    tenant.scheduledPurgeAt = null;
+    tenant.isActive = true;
+    await tenant.save();
+    res.json({ message: "Tenant deletion cancelled", tenant });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -283,4 +313,5 @@ module.exports = {
   deleteTenant,
   generatePasskey,
   resendWelcomeEmail,
+  restoreTenant,
 };
