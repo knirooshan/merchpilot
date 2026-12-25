@@ -35,9 +35,20 @@ async function start() {
   connectCentralDB();
 
   // Serve static files from uploads directory (via /api/uploads to use existing proxy)
+  // Uploaded files may include SVG, which can carry scripts. The sandbox
+  // policy stops any script in an upload from running on this origin,
+  // where it could read sign-in tokens. Images still display normally.
   app.use(
     "/api/uploads",
-    express.static(require("path").join(__dirname, "uploads"))
+    express.static(require("path").join(__dirname, "uploads"), {
+      setHeaders: (res) => {
+        res.set(
+          "Content-Security-Policy",
+          "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+        );
+        res.set("X-Content-Type-Options", "nosniff");
+      },
+    })
   );
 
   // Routes
