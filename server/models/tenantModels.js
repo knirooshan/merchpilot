@@ -18,9 +18,13 @@ const GoodsReceivedNoteSchema = require("./GoodsReceivedNote");
 const SupplierPaymentSchema = require("./SupplierPayment");
 const auditPlugin = require("./plugins/auditPlugin");
 
-// Apply audit plugin to all schemas except ActivityLog
+// Records about people: audit which fields changed, not their values
+[CustomerSchema, UserSchema, VendorSchema].forEach((schema) => {
+  schema.plugin(auditPlugin, { fieldsOnly: true });
+});
+
+// Apply audit plugin to all other schemas except ActivityLog
 [
-  CustomerSchema,
   EmailJobSchema,
   ExpenseSchema,
   InvoiceSchema,
@@ -31,8 +35,6 @@ const auditPlugin = require("./plugins/auditPlugin");
   ProductSchema,
   QuotationSchema,
   SettingsSchema,
-  UserSchema,
-  VendorSchema,
   PurchaseOrderSchema,
   GoodsReceivedNoteSchema,
   SupplierPaymentSchema,

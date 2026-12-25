@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/apiClient";
 import { ENDPOINTS } from "../config/api";
-import { Plus, Edit, Trash2, Eye } from "lucide-react";
+import { Plus, Edit, Trash2, Eye, UserX } from "lucide-react";
 import toast from "react-hot-toast";
 import CustomerForm from "../components/CustomerForm";
 import CustomerDetailModal from "../components/CustomerDetailModal";
@@ -99,6 +99,30 @@ const Customers = () => {
       toast.error(err.response?.data?.message || "Error deleting customer");
     },
   });
+
+  const anonymiseMutation = useMutation({
+    mutationFn: async (id) => {
+      const res = await apiClient.post(ENDPOINTS.CUSTOMER_ANONYMISE(id));
+      return res.data;
+    },
+    onSuccess: (data) => {
+      toast.success(data?.message || "Customer anonymised");
+      invalidateOnCustomerMutation(queryClient);
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || "Error anonymising customer");
+    },
+  });
+
+  const handleAnonymise = (id) => {
+    if (
+      window.confirm(
+        "Erase this customer's personal details? Their name, contact details and addresses are removed. Invoices, orders and payments keep their printed details for tax records. This cannot be undone.",
+      )
+    ) {
+      anonymiseMutation.mutate(id);
+    }
+  };
 
   const openModal = (customer = null) => {
     setEditingCustomer(customer);
@@ -276,6 +300,16 @@ const Customers = () => {
                     >
                       <Edit className="h-5 w-5" />
                     </button>
+                    {user?.role === "admin" && !customer.anonymisedAt && (
+                      <button
+                        onClick={() => handleAnonymise(customer._id)}
+                        disabled={anonymiseMutation.isPending}
+                        className="text-amber-400 hover:text-amber-300 mr-3 disabled:opacity-50"
+                        title="Erase personal details"
+                      >
+                        <UserX className="h-5 w-5" />
+                      </button>
+                    )}
                     {user?.role === "admin" && (
                       <button
                         onClick={() => handleDelete(customer._id)}

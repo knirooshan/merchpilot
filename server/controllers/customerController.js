@@ -178,6 +178,14 @@ const updateCustomer = async (req, res) => {
   }
 };
 
+// Remove copies of a customer's data that older audit records hold
+const scrubCustomerAuditLogs = async (ActivityLog, customerId) => {
+  await ActivityLog.updateMany(
+    { collectionName: "Customer", documentId: customerId },
+    { $set: { changes: { _note: "Personal data removed on request" } } },
+  );
+};
+
 // @desc    Delete customer
 // @route   DELETE /api/customers/:id
 // @access  Private/Admin
@@ -191,7 +199,75 @@ const deleteCustomer = async (req, res) => {
     }
 
     await Customer.findByIdAndDelete(req.params.id);
+    const { ActivityLog } = getTenantModels(req.dbConnection);
+    await scrubCustomerAuditLogs(ActivityLog, customer._id);
     res.json({ message: "Customer deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Erase a customer's personal data but keep their sales records
+// @route   POST /api/customers/:id/anonymise
+// @access  Private/Admin
+// PDPA s.16 (erasure) and s.9 (storage limitation). Invoices, orders and
+// payments keep the details printed on them, because tax law requires
+// those records to be kept.
+const anonymiseCustomer = async (req, res) => {
+  try {
+    const { Customer, ActivityLog } = getTenantModels(req.dbConnection);
+    const customer = await Customer.findById(req.params.id);
+
+    if (!customer) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+
+    if (customer.anonymisedAt) {
+      return res.status(400).json({ message: "Customer is already anonymised" });
+    }
+
+    const emptyAddress = {
+      first_name: "",
+      last_name: "",
+      company: "",
+      address_1: "",
+      address_2: "",
+      city: "",
+      state: "",
+      postcode: "",
+      country: "",
+    };
+
+    const updated = await Customer.findByIdAndUpdate(
+      customer._id,
+      {
+        $set: {
+          firstName: "Anonymised",
+          lastName: "customer",
+          billing: { ...emptyAddress, email: "", phone: "" },
+          shipping: emptyAddress,
+          anonymisedAt: new Date(),
+        },
+        $unset: {
+          email: 1,
+          salutation: 1,
+          taxNumber: 1,
+          username: 1,
+          role: 1,
+          avatar_url: 1,
+          wooId: 1,
+        },
+      },
+      { new: true },
+    );
+
+    await scrubCustomerAuditLogs(ActivityLog, customer._id);
+
+    res.json({
+      message:
+        "Customer anonymised. Invoices, orders and payments keep their printed details for tax records.",
+      customer: updated,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -358,4 +434,5 @@ module.exports = {
   deleteCustomer,
   syncCustomers,
   getCustomerSummary,
+  anonymiseCustomer,
 };

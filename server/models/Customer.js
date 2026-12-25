@@ -35,6 +35,8 @@ const customerSchema = new mongoose.Schema(
       country: String,
     },
     avatar_url: String,
+    // Set when the customer's personal data was erased on request
+    anonymisedAt: { type: Date, default: null },
   },
   {
     timestamps: true,

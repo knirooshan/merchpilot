@@ -58,6 +58,7 @@ export const ENDPOINTS = {
   CUSTOMERS: `${API_URL}/customers`,
   CUSTOMER_BY_ID: (id) => `${API_URL}/customers/${id}`,
   CUSTOMER_SUMMARY: (id) => `${API_URL}/customers/${id}/summary`,
+  CUSTOMER_ANONYMISE: (id) => `${API_URL}/customers/${id}/anonymise`,
 
   // Invoices
   INVOICES: `${API_URL}/invoices`,
