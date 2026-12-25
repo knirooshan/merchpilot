@@ -54,6 +54,39 @@ const schema = {
     validate: (v) =>
       v.length >= 16 || "JWT_SECRET must be at least 16 characters",
   },
+  JWT_EXPIRES_IN: {
+    type: "string",
+    required: false,
+    default: "12h",
+    description: "How long a sign-in token lasts, e.g. 12h or 1d",
+  },
+  CORS_ORIGINS: {
+    type: "string",
+    required: false,
+    description:
+      "Extra allowed browser origins, comma separated, e.g. *.merchpilot.xyz (same host is always allowed)",
+  },
+  ACTIVITY_LOG_RETENTION_DAYS: {
+    type: "number",
+    required: false,
+    default: 730,
+    description: "Days to keep activity log records before they expire",
+  },
+  TENANT_PURGE_GRACE_DAYS: {
+    type: "number",
+    required: false,
+    default: 30,
+    description: "Days between deleting a tenant and erasing its data",
+  },
+  SETTINGS_ENC_KEY: {
+    type: "string",
+    required: false,
+    secret: true,
+    description:
+      "Key for encrypting SMTP passwords and API keys at rest (32+ random characters)",
+    validate: (v) =>
+      !v || v.length >= 32 || "SETTINGS_ENC_KEY must be at least 32 characters",
+  },
   WOO_URL: {
     type: "url",
     required: false,

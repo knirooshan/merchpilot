@@ -25,4 +25,14 @@ const emailQueueSchema = new mongoose.Schema(
 // Index for efficient polling
 emailQueueSchema.index({ status: 1, nextAttempt: 1 });
 
+// Retention (PDPA s.9): finished jobs are removed 30 days after their last
+// update. Pending jobs are kept until they are sent or give up.
+emailQueueSchema.index(
+  { updatedAt: 1 },
+  {
+    expireAfterSeconds: 30 * 24 * 60 * 60,
+    partialFilterExpression: { status: { $in: ["completed", "failed"] } },
+  },
+);
+
 module.exports = emailQueueSchema;

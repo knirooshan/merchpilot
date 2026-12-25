@@ -9,6 +9,10 @@ async function start() {
   const tenantMiddleware = require("./middleware/tenantMiddleware");
   const activityLogger = require("./middleware/activityLogger");
   const { contextMiddleware } = require("./utils/requestContext");
+  const {
+    securityHeaders,
+    corsOptionsDelegate,
+  } = require("./middleware/securityHeaders");
 
   const app = express();
 
@@ -16,9 +20,12 @@ async function start() {
   app.set("trust proxy", 1);
 
   // Middleware
-  app.use(cors());
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use(cors(corsOptionsDelegate));
+  // Large enough for base64 PDFs and logos, small enough to limit abuse
+  app.use(express.json({ limit: "15mb" }));
+  app.use(express.urlencoded({ limit: "15mb", extended: true }));
 
   app.use(contextMiddleware);
   app.use(tenantMiddleware);
@@ -28,9 +35,20 @@ async function start() {
   connectCentralDB();
 
   // Serve static files from uploads directory (via /api/uploads to use existing proxy)
+  // Uploaded files may include SVG, which can carry scripts. The sandbox
+  // policy stops any script in an upload from running on this origin,
+  // where it could read sign-in tokens. Images still display normally.
   app.use(
     "/api/uploads",
-    express.static(require("path").join(__dirname, "uploads"))
+    express.static(require("path").join(__dirname, "uploads"), {
+      setHeaders: (res) => {
+        res.set(
+          "Content-Security-Policy",
+          "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox",
+        );
+        res.set("X-Content-Type-Options", "nosniff");
+      },
+    })
   );
 
   // Routes
@@ -60,6 +78,7 @@ async function start() {
   app.use("/api/tenants", require("./routes/tenantRoutes"));
   app.use("/api/admin/settings", require("./routes/adminSettingsRoutes"));
   app.use("/api/media", require("./routes/mediaRoutes"));
+  app.use("/api/data-requests", require("./routes/dataRequestRoutes"));
 
   // Serve static files from uploads directory
   app.get("/", (req, res) => {
@@ -72,6 +91,10 @@ async function start() {
 
   // Start email queue processor
   initQueueProcessor();
+
+  // Erase deleted tenants once their grace period ends
+  const { initTenantPurge } = require("./services/tenantPurgeService");
+  initTenantPurge();
 
   app.listen(PORT, () => { });
 }

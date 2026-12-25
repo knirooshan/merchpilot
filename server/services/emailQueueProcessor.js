@@ -4,6 +4,16 @@ const { transportSystemEmail } = require("./emailService");
 
 let isProcessing = false;
 
+// Once a job is finished, keep only its envelope (to, subject, status).
+// The body, attachments (invoices, passkeys) and SMTP settings are dropped.
+// PDPA s.9 (retention) and s.10 (confidentiality)
+const clearJobContent = (job) => {
+  job.text = undefined;
+  job.html = undefined;
+  job.attachments = [];
+  job.smtpConfig = undefined;
+};
+
 const processQueue = async () => {
   if (isProcessing) return;
   isProcessing = true;
@@ -37,6 +47,7 @@ const processQueue = async () => {
         );
 
         job.status = "completed";
+        clearJobContent(job);
         await job.save();
       } catch (error) {
         console.error(`Job ${job._id} failed:`, error.message);
@@ -48,6 +59,8 @@ const processQueue = async () => {
         if (job.attempts < 3) {
           job.status = "pending";
           job.nextAttempt = new Date(Date.now() + 5 * 60 * 1000); // retry in 5 mins
+        } else {
+          clearJobContent(job);
         }
 
         await job.save();

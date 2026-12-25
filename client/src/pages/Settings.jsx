@@ -93,6 +93,7 @@ const Settings = () => {
     },
     dateTime: { dateFormat: "MM/DD/YYYY", timeFormat: "12h", timezone: "UTC" },
     terms: { invoice: "", quotation: "", deliveryReceipt: "" },
+    privacy: { noticeUrl: "", noticeText: "" },
     documentColors: { ...DEFAULT_DOCUMENT_COLORS },
     ird: { departmentCode: "BR01", placeOfSupply: "" },
     wooCommerce: { url: "", consumerKey: "", consumerSecret: "" },
@@ -389,8 +390,12 @@ const Settings = () => {
               <input
                 type="password"
                 name="pass"
-                value={formData.smtp.pass}
+                value={formData.smtp?.pass || ""}
                 onChange={(e) => handleChange(e, "smtp")}
+                placeholder={
+                  formData.smtp?.hasPass ? "Saved. Leave blank to keep it." : ""
+                }
+                autoComplete="new-password"
                 className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
               />
             </div>
@@ -853,6 +858,46 @@ const Settings = () => {
           );
         })()}
 
+        {/* Privacy Notice */}
+        <div className="bg-slate-900 shadow rounded-lg p-6 border border-slate-800">
+          <h2 className="text-lg font-medium text-white mb-1 border-b border-slate-800 pb-2">
+            Privacy Notice
+          </h2>
+          <p className="text-xs text-slate-500 mb-4">
+            Printed in the footer of invoices, quotations and delivery receipts,
+            so customers know how you use their details.
+          </p>
+          <div className="grid grid-cols-1 gap-6">
+            <div>
+              <label className="block text-sm font-medium text-slate-300">
+                Privacy notice link
+              </label>
+              <input
+                type="url"
+                name="noticeUrl"
+                value={formData.privacy?.noticeUrl || ""}
+                onChange={(e) => handleChange(e, "privacy")}
+                placeholder="https://yourstore.com/privacy"
+                className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-300">
+                Short notice (up to 200 characters)
+              </label>
+              <input
+                type="text"
+                name="noticeText"
+                maxLength={200}
+                value={formData.privacy?.noticeText || ""}
+                onChange={(e) => handleChange(e, "privacy")}
+                placeholder="We use your details only to process and deliver your order."
+                className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
+              />
+            </div>
+          </div>
+        </div>
+
         {/* Terms & Conditions Defaults */}
         <div className="bg-slate-900 shadow rounded-lg p-6 border border-slate-800">
           <h2 className="text-lg font-medium text-white mb-4 border-b border-slate-800 pb-2">
@@ -1081,7 +1126,12 @@ const Settings = () => {
                   value={formData.wooCommerce?.consumerSecret || ""}
                   onChange={(e) => handleChange(e, "wooCommerce")}
                   className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-blue-600 focus:border-blue-600 sm:text-sm"
-                  placeholder="cs_..."
+                  placeholder={
+                    formData.wooCommerce?.hasConsumerSecret
+                      ? "Saved. Leave blank to keep it."
+                      : "cs_..."
+                  }
+                  autoComplete="new-password"
                 />
               </div>
             </div>
@@ -1118,7 +1168,12 @@ const Settings = () => {
                   value={formData.medusa?.apiKey || ""}
                   onChange={(e) => handleChange(e, "medusa")}
                   className="mt-1 block w-full bg-slate-950 border border-slate-700 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-purple-600 focus:border-purple-600 sm:text-sm"
-                  placeholder="sk_..."
+                  placeholder={
+                    formData.medusa?.hasApiKey
+                      ? "Saved. Leave blank to keep it."
+                      : "sk_..."
+                  }
+                  autoComplete="new-password"
                 />
                 <p className="mt-1 text-xs text-slate-500">
                   Found in your Medusa admin: Settings → API Keys → Create API

@@ -37,6 +37,7 @@ import Reports from "./pages/Reports";
 import Settings from "./pages/Settings";
 import Vendors from "./pages/Vendors";
 import ActivityLog from "./pages/ActivityLog";
+import DataRequests from "./pages/DataRequests";
 import Payments from "./pages/Payments";
 import Users from "./pages/Users";
 import MediaLibrary from "./pages/MediaLibrary";
@@ -199,6 +200,7 @@ function App() {
                 <Route path="/users" element={<Users />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/activity-log" element={<ActivityLog />} />
+                <Route path="/data-requests" element={<DataRequests />} />
               </Route>
 
               {/* Super Admin routes */}

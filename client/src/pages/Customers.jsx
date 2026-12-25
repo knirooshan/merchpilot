@@ -3,7 +3,7 @@ import { useSelector } from "react-redux";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import apiClient from "../api/apiClient";
 import { ENDPOINTS } from "../config/api";
-import { Plus, Edit, Trash2, Eye } from "lucide-react";
+import { Plus, Edit, Trash2, Eye, UserX, Download } from "lucide-react";
 import toast from "react-hot-toast";
 import CustomerForm from "../components/CustomerForm";
 import CustomerDetailModal from "../components/CustomerDetailModal";
@@ -100,6 +100,50 @@ const Customers = () => {
     },
   });
 
+  const anonymiseMutation = useMutation({
+    mutationFn: async (id) => {
+      const res = await apiClient.post(ENDPOINTS.CUSTOMER_ANONYMISE(id));
+      return res.data;
+    },
+    onSuccess: (data) => {
+      toast.success(data?.message || "Customer anonymised");
+      invalidateOnCustomerMutation(queryClient);
+    },
+    onError: (err) => {
+      toast.error(err.response?.data?.message || "Error anonymising customer");
+    },
+  });
+
+  // Download everything stored about a customer, for an access request
+  const handleDownloadData = async (customer) => {
+    try {
+      const res = await apiClient.get(ENDPOINTS.CUSTOMER_EXPORT(customer._id));
+      const blob = new Blob([JSON.stringify(res.data, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `customer-data-${customer._id}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Could not download customer data");
+    }
+  };
+
+  const handleAnonymise = (id) => {
+    if (
+      window.confirm(
+        "Erase this customer's personal details? Their name, contact details and addresses are removed. Invoices, orders and payments keep their printed details for tax records. This cannot be undone.",
+      )
+    ) {
+      anonymiseMutation.mutate(id);
+    }
+  };
+
   const openModal = (customer = null) => {
     setEditingCustomer(customer);
     setShowModal(true);
@@ -186,13 +230,15 @@ const Customers = () => {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <ExportMenu
-            filename="customers"
-            columns={customerExportColumns}
-            fetchData={fetchCustomersForExport}
-            rootName="customers"
-            itemName="customer"
-          />
+          {["admin", "manager"].includes(user?.role) && (
+            <ExportMenu
+              filename="customers"
+              columns={customerExportColumns}
+              fetchData={fetchCustomersForExport}
+              rootName="customers"
+              itemName="customer"
+            />
+          )}
           <button
             onClick={() => openModal()}
             className="flex items-center px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors"
@@ -276,6 +322,25 @@ const Customers = () => {
                     >
                       <Edit className="h-5 w-5" />
                     </button>
+                    {["admin", "manager"].includes(user?.role) && (
+                      <button
+                        onClick={() => handleDownloadData(customer)}
+                        className="text-slate-300 hover:text-white mr-3"
+                        title="Download customer data"
+                      >
+                        <Download className="h-5 w-5" />
+                      </button>
+                    )}
+                    {user?.role === "admin" && !customer.anonymisedAt && (
+                      <button
+                        onClick={() => handleAnonymise(customer._id)}
+                        disabled={anonymiseMutation.isPending}
+                        className="text-amber-400 hover:text-amber-300 mr-3 disabled:opacity-50"
+                        title="Erase personal details"
+                      >
+                        <UserX className="h-5 w-5" />
+                      </button>
+                    )}
                     {user?.role === "admin" && (
                       <button
                         onClick={() => handleDelete(customer._id)}

@@ -1,12 +1,6 @@
 const { getTenantModels } = require("../models/tenantModels");
-const jwt = require("jsonwebtoken");
-
-// Generate JWT
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: "30d",
-  });
-};
+const { generateToken } = require("../utils/authToken");
+const { verifyPasskey } = require("../utils/passkey");
 
 // @desc    Validate setup passkey
 // @route   POST /api/setup/validate
@@ -21,7 +15,7 @@ const validatePasskey = async (req, res) => {
     const TenantModel = centralConn.model("Tenant");
 
     const tenant = await TenantModel.findById(req.tenant._id).select(
-      "+setupPasskey"
+      "+setupPasskey +setupPasskeyExpiresAt"
     );
 
     if (!tenant) {
@@ -32,7 +26,9 @@ const validatePasskey = async (req, res) => {
       return res.status(400).json({ message: "Setup already complete" });
     }
 
-    if (passkey === tenant.setupPasskey) {
+    if (
+      verifyPasskey(passkey, tenant.setupPasskey, tenant.setupPasskeyExpiresAt)
+    ) {
       res.json({ valid: true });
     } else {
       res.status(401).json({ valid: false, message: "Invalid passkey" });
@@ -55,7 +51,7 @@ const completeSetup = async (req, res) => {
     const TenantModel = centralConn.model("Tenant");
 
     const tenant = await TenantModel.findById(req.tenant._id).select(
-      "+setupPasskey"
+      "+setupPasskey +setupPasskeyExpiresAt"
     );
 
     if (!tenant) {
@@ -66,7 +62,9 @@ const completeSetup = async (req, res) => {
       return res.status(400).json({ message: "Setup already complete" });
     }
 
-    if (passkey !== tenant.setupPasskey) {
+    if (
+      !verifyPasskey(passkey, tenant.setupPasskey, tenant.setupPasskeyExpiresAt)
+    ) {
       return res.status(401).json({ message: "Invalid passkey" });
     }
 
@@ -115,6 +113,7 @@ const completeSetup = async (req, res) => {
     // We can clear passkey now or keep it for recovery?
     // Secure approach: clear it.
     tenant.setupPasskey = undefined;
+    tenant.setupPasskeyExpiresAt = undefined;
 
     await tenant.save();
 
@@ -123,7 +122,7 @@ const completeSetup = async (req, res) => {
       name: user.name,
       email: user.email,
       role: user.role,
-      token: generateToken(user._id),
+      token: generateToken(user, req),
       message: "Setup complete",
     });
   } catch (error) {

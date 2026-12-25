@@ -1,6 +1,23 @@
 const { getTenantModels } = require("../models/tenantModels");
 const { getWooCustomers } = require("../services/wooService");
 
+// Roles that may list or export the whole customer base. Editors only get
+// small paginated searches, which the POS and document forms use.
+// PDPA s.7 (minimisation) and s.10 (access control)
+const BULK_ACCESS_ROLES = ["admin", "manager"];
+const EDITOR_MAX_PAGE_SIZE = 50;
+
+// Fields a customer update may change
+const UPDATABLE_FIELDS = [
+  "salutation",
+  "email",
+  "firstName",
+  "lastName",
+  "taxNumber",
+  "billing",
+  "shipping",
+];
+
 // @desc    Get all customers (with optional server-side search and pagination)
 // @route   GET /api/customers
 // @access  Private
@@ -42,13 +59,41 @@ const getCustomers = async (req, res) => {
       ];
     }
 
+    const canBulkAccess = BULK_ACCESS_ROLES.includes(req.user?.role);
+
     if (!isPaginated) {
+      if (!canBulkAccess) {
+        return res.status(403).json({
+          message: "Only admins and managers can list or export all customers",
+          code: "FORBIDDEN",
+        });
+      }
+
       const customers = await Customer.find(filter).sort({ createdAt: -1 });
+
+      // Record full-list reads (exports) in the activity log
+      try {
+        const { ActivityLog } = getTenantModels(req.dbConnection);
+        await ActivityLog.create({
+          user: req.user?._id,
+          action: "Export customers",
+          collectionName: "customers",
+          method: req.method,
+          url: req.originalUrl,
+          changes: { count: customers.length, search: search || undefined },
+        });
+      } catch (logError) {
+        console.error("Failed to log customer export:", logError);
+      }
+
       return res.json(customers);
     }
 
     const currentPage = Math.max(1, Number(page || pageNumber) || 1);
-    const perPage = Math.max(1, Number(limit || pageSize) || 15);
+    const requestedPerPage = Math.max(1, Number(limit || pageSize) || 15);
+    const perPage = canBulkAccess
+      ? requestedPerPage
+      : Math.min(requestedPerPage, EDITOR_MAX_PAGE_SIZE);
 
     const total = await Customer.countDocuments(filter);
     const customers = await Customer.find(filter)
@@ -166,9 +211,14 @@ const updateCustomer = async (req, res) => {
       });
     }
 
+    const update = {};
+    for (const field of UPDATABLE_FIELDS) {
+      if (req.body[field] !== undefined) update[field] = req.body[field];
+    }
+
     const updatedCustomer = await Customer.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { $set: update },
       { new: true, runValidators: true },
     );
 
@@ -176,6 +226,14 @@ const updateCustomer = async (req, res) => {
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
+};
+
+// Remove copies of a customer's data that older audit records hold
+const scrubCustomerAuditLogs = async (ActivityLog, customerId) => {
+  await ActivityLog.updateMany(
+    { collectionName: "Customer", documentId: customerId },
+    { $set: { changes: { _note: "Personal data removed on request" } } },
+  );
 };
 
 // @desc    Delete customer
@@ -191,7 +249,129 @@ const deleteCustomer = async (req, res) => {
     }
 
     await Customer.findByIdAndDelete(req.params.id);
+    const { ActivityLog } = getTenantModels(req.dbConnection);
+    await scrubCustomerAuditLogs(ActivityLog, customer._id);
     res.json({ message: "Customer deleted successfully" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Export everything stored about a customer (access request)
+// @route   GET /api/customers/:id/export
+// @access  Private/Admin, Manager
+// PDPA s.13 (right of access, once Part II starts)
+const exportCustomerData = async (req, res) => {
+  try {
+    const { Customer, Order, Invoice, Payment, Quotation, Delivery, ActivityLog } =
+      getTenantModels(req.dbConnection);
+
+    const customer = await Customer.findById(req.params.id).lean();
+    if (!customer) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+
+    const [orders, invoices, payments, quotations] = await Promise.all([
+      Order.find({ customer: customer._id }).lean(),
+      Invoice.find({ customer: customer._id }).lean(),
+      Payment.find({ customer: customer._id }).lean(),
+      Quotation.find({ customer: customer._id }).lean(),
+    ]);
+    // Deliveries are linked through the customer's invoices
+    const deliveries = await Delivery.find({
+      invoice: { $in: invoices.map((inv) => inv._id) },
+    }).lean();
+
+    try {
+      await ActivityLog.create({
+        user: req.user?._id,
+        action: "Export customer data",
+        collectionName: "customers",
+        documentId: customer._id,
+        method: req.method,
+        url: req.originalUrl,
+      });
+    } catch (logError) {
+      console.error("Failed to log customer data export:", logError);
+    }
+
+    const filename = `customer-data-${customer._id}.json`;
+    res.set("Content-Disposition", `attachment; filename="${filename}"`);
+    res.json({
+      exportedAt: new Date().toISOString(),
+      customer,
+      orders,
+      invoices,
+      payments,
+      quotations,
+      deliveries,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Erase a customer's personal data but keep their sales records
+// @route   POST /api/customers/:id/anonymise
+// @access  Private/Admin
+// PDPA s.16 (erasure) and s.9 (storage limitation). Invoices, orders and
+// payments keep the details printed on them, because tax law requires
+// those records to be kept.
+const anonymiseCustomer = async (req, res) => {
+  try {
+    const { Customer, ActivityLog } = getTenantModels(req.dbConnection);
+    const customer = await Customer.findById(req.params.id);
+
+    if (!customer) {
+      return res.status(404).json({ message: "Customer not found" });
+    }
+
+    if (customer.anonymisedAt) {
+      return res.status(400).json({ message: "Customer is already anonymised" });
+    }
+
+    const emptyAddress = {
+      first_name: "",
+      last_name: "",
+      company: "",
+      address_1: "",
+      address_2: "",
+      city: "",
+      state: "",
+      postcode: "",
+      country: "",
+    };
+
+    const updated = await Customer.findByIdAndUpdate(
+      customer._id,
+      {
+        $set: {
+          firstName: "Anonymised",
+          lastName: "customer",
+          billing: { ...emptyAddress, email: "", phone: "" },
+          shipping: emptyAddress,
+          anonymisedAt: new Date(),
+        },
+        $unset: {
+          email: 1,
+          salutation: 1,
+          taxNumber: 1,
+          username: 1,
+          role: 1,
+          avatar_url: 1,
+          wooId: 1,
+        },
+      },
+      { new: true },
+    );
+
+    await scrubCustomerAuditLogs(ActivityLog, customer._id);
+
+    res.json({
+      message:
+        "Customer anonymised. Invoices, orders and payments keep their printed details for tax records.",
+      customer: updated,
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -219,21 +399,24 @@ const syncCustomers = async (req, res) => {
     const syncedCustomers = [];
 
     for (const c of wooCustomers) {
+      // Only what invoicing and delivery need. The store username, role and
+      // avatar are not copied (PDPA s.7, minimisation).
       const customerData = {
         wooId: c.id,
         email: c.email,
         firstName: c.first_name,
         lastName: c.last_name,
-        role: c.role,
-        username: c.username,
         billing: c.billing,
         shipping: c.shipping,
-        avatar_url: c.avatar_url,
       };
 
       const customer = await Customer.findOneAndUpdate(
         { wooId: c.id },
-        customerData,
+        {
+          $set: customerData,
+          // Clear values copied by older versions of the sync
+          $unset: { role: 1, username: 1, avatar_url: 1 },
+        },
         { new: true, upsert: true },
       );
       syncedCustomers.push(customer);
@@ -358,4 +541,6 @@ module.exports = {
   deleteCustomer,
   syncCustomers,
   getCustomerSummary,
+  anonymiseCustomer,
+  exportCustomerData,
 };

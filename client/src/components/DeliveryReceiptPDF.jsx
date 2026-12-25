@@ -512,6 +512,13 @@ const DeliveryReceiptPDF = ({ invoice, settings }) => {
               For any issues, please contact us at {settings.contact.phone}
             </Text>
           )}
+          {(settings?.privacy?.noticeText || settings?.privacy?.noticeUrl) && (
+            <Text style={{ marginTop: 4, fontSize: 7 }}>
+              {[settings.privacy.noticeText, settings.privacy.noticeUrl]
+                .filter(Boolean)
+                .join(" ")}
+            </Text>
+          )}
         </View>
       </Page>
     </Document>

@@ -1,6 +1,7 @@
 const { getCentralConnection } = require("../services/connectionManager");
 const { sendTenantWelcomeEmail } = require("../services/emailService");
-const crypto = require("crypto");
+const { newPasskeyFields } = require("../utils/passkey");
+const { PURGE_GRACE_DAYS } = require("../services/tenantPurgeService");
 
 // Helper to get Tenant model from Central DB
 const getTenantModel = () => {
@@ -104,15 +105,20 @@ const createTenant = async (req, res) => {
       return res.status(400).json({ message: "Subdomain already taken" });
     }
 
-    // Generate Passkey
-    const setupPasskey = crypto.randomBytes(4).toString("hex").toUpperCase();
+    // Generate Passkey (only its hash is stored)
+    const {
+      passkey: setupPasskey,
+      setupPasskey: setupPasskeyHash,
+      setupPasskeyExpiresAt,
+    } = newPasskeyFields();
 
     const tenant = new Tenant({
       name,
       subdomain: subdomain.toLowerCase(),
       dbName: `tenant_${subdomain.toLowerCase()}`,
       email,
-      setupPasskey,
+      setupPasskey: setupPasskeyHash,
+      setupPasskeyExpiresAt,
       isSetupComplete: false,
     });
 
@@ -127,9 +133,11 @@ const createTenant = async (req, res) => {
       // In a production app, we might want to alert admin.
     }
 
+    const tenantData = createdTenant.toObject();
+    delete tenantData.setupPasskeyExpiresAt;
     res.status(201).json({
-      ...createdTenant.toObject(),
-      // Return passkey so admin can share it (in real app, email it)
+      ...tenantData,
+      // Shown once to the super admin in case the email does not arrive
       setupPasskey,
     });
   } catch (error) {
@@ -172,8 +180,13 @@ const generatePasskey = async (req, res) => {
       return res.status(404).json({ message: "Tenant not found" });
     }
 
-    const setupPasskey = crypto.randomBytes(4).toString("hex").toUpperCase();
-    tenant.setupPasskey = setupPasskey;
+    const {
+      passkey: setupPasskey,
+      setupPasskey: setupPasskeyHash,
+      setupPasskeyExpiresAt,
+    } = newPasskeyFields();
+    tenant.setupPasskey = setupPasskeyHash;
+    tenant.setupPasskeyExpiresAt = setupPasskeyExpiresAt;
     // We might want to reset setupComplete? No, maybe just for re-onboarding?
     // Usually this is for initial lookup if lost.
 
@@ -205,15 +218,44 @@ const generatePasskey = async (req, res) => {
 const deleteTenant = async (req, res) => {
   try {
     const Tenant = getTenantModel();
-    const tenant = await Tenant.findByIdAndDelete(req.params.id);
+    const tenant = await Tenant.findById(req.params.id);
 
     if (!tenant) {
       return res.status(404).json({ message: "Tenant not found" });
     }
 
-    // Note: The actual tenant database (dbName) is intentionally left intact.
+    // The tenant is locked now and its database and uploads are erased
+    // after the grace period, so its data is not kept forever.
+    const purgeAt = new Date(
+      Date.now() + PURGE_GRACE_DAYS * 24 * 60 * 60 * 1000,
+    );
+    tenant.isActive = false;
+    tenant.scheduledPurgeAt = purgeAt;
+    await tenant.save();
 
-    res.json({ message: "Tenant removed" });
+    res.json({
+      message: `Tenant locked. Its data will be erased on ${purgeAt.toISOString().slice(0, 10)}.`,
+      scheduledPurgeAt: purgeAt,
+    });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Cancel a scheduled tenant deletion
+// @route   POST /api/tenants/:id/restore
+// @access  Super Admin
+const restoreTenant = async (req, res) => {
+  try {
+    const Tenant = getTenantModel();
+    const tenant = await Tenant.findById(req.params.id);
+    if (!tenant) {
+      return res.status(404).json({ message: "Tenant not found" });
+    }
+    tenant.scheduledPurgeAt = null;
+    tenant.isActive = true;
+    await tenant.save();
+    res.json({ message: "Tenant deletion cancelled", tenant });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -225,27 +267,39 @@ const deleteTenant = async (req, res) => {
 const resendWelcomeEmail = async (req, res) => {
   try {
     const Tenant = getTenantModel();
-    // Need to select setupPasskey explicitly as it's hidden by default
-    const tenant = await Tenant.findById(req.params.id).select("+setupPasskey");
+    const tenant = await Tenant.findById(req.params.id);
 
     if (!tenant) {
       return res.status(404).json({ message: "Tenant not found" });
     }
 
-    if (!tenant.setupPasskey) {
+    if (tenant.isSetupComplete) {
       return res
         .status(400)
-        .json({ message: "Tenant has no setup passkey generated" });
+        .json({ message: "Tenant setup is already complete" });
     }
+
+    // Passkeys are stored as hashes, so a resend issues a fresh passkey
+    const {
+      passkey: setupPasskey,
+      setupPasskey: setupPasskeyHash,
+      setupPasskeyExpiresAt,
+    } = newPasskeyFields();
+    tenant.setupPasskey = setupPasskeyHash;
+    tenant.setupPasskeyExpiresAt = setupPasskeyExpiresAt;
+    await tenant.save();
 
     await sendTenantWelcomeEmail(
       tenant.email,
       tenant.name,
       tenant.subdomain,
-      tenant.setupPasskey
+      setupPasskey
     );
 
-    res.json({ message: "Welcome email sent successfully" });
+    res.json({
+      message:
+        "Welcome email sent with a new passkey. The previous passkey no longer works.",
+    });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -259,4 +313,5 @@ module.exports = {
   deleteTenant,
   generatePasskey,
   resendWelcomeEmail,
+  restoreTenant,
 };

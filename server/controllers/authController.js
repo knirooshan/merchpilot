@@ -1,12 +1,5 @@
-const jwt = require("jsonwebtoken");
 const { getTenantModels } = require("../models/tenantModels");
-
-// Generate JWT
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: "30d",
-  });
-};
+const { generateToken } = require("../utils/authToken");
 
 // @desc    Auth user & get token
 // @route   POST /api/auth/login
@@ -24,7 +17,7 @@ const loginUser = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        token: generateToken(user._id),
+        token: generateToken(user, req),
         isSuperAdmin: req.isSuperAdmin || false,
       });
     } else {
@@ -62,7 +55,7 @@ const registerUser = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        token: generateToken(user._id),
+        token: generateToken(user, req),
       });
     } else {
       res.status(400).json({ message: "Invalid user data" });
@@ -113,7 +106,7 @@ const setupFirstUser = async (req, res) => {
         name: user.name,
         email: user.email,
         role: user.role,
-        token: generateToken(user._id),
+        token: generateToken(user, req),
         isSuperAdmin: req.isSuperAdmin || false,
       });
     } else {
@@ -129,9 +122,12 @@ const setupFirstUser = async (req, res) => {
 // @access  Private
 const logoutUser = async (req, res) => {
   try {
-    // Since JWT is stateless and stored client-side,
-    // logout is handled by client removing the token
-    // This endpoint is for logging the activity
+    // Bump tokenVersion so this user's existing tokens stop working
+    const { User } = getTenantModels(req.dbConnection);
+    await User.updateOne(
+      { _id: req.user._id },
+      { $inc: { tokenVersion: 1 } },
+    );
     res.json({ message: "Logged out successfully" });
   } catch (error) {
     res.status(500).json({ message: error.message });

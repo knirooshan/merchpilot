@@ -21,6 +21,11 @@ const userSchema = new mongoose.Schema(
       enum: ["admin", "manager", "editor"],
       default: "admin",
     },
+    // Bumped on logout and password change to revoke existing tokens
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
   },
   {
     timestamps: true,
@@ -33,10 +38,10 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
 };
 
 // Encrypt password using bcrypt
-userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) {
-    next();
-  }
+// Only hash when the password itself changed. Before this fix the hook
+// re-hashed the stored hash on every other update, locking the user out.
+userSchema.pre("save", async function () {
+  if (!this.isModified("password")) return;
 
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);

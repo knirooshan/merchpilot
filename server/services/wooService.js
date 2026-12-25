@@ -1,4 +1,5 @@
 const WooCommerceRestApi = require("@woocommerce/woocommerce-rest-api").default;
+const { decryptSecret } = require("../utils/secretBox");
 
 const initWooCommerce = (settings) => {
   if (
@@ -15,7 +16,7 @@ const initWooCommerce = (settings) => {
   return new WooCommerceRestApi({
     url: settings.wooCommerce.url,
     consumerKey: settings.wooCommerce.consumerKey,
-    consumerSecret: settings.wooCommerce.consumerSecret,
+    consumerSecret: decryptSecret(settings.wooCommerce.consumerSecret),
     version: "wc/v3",
   });
 };

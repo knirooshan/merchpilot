@@ -58,6 +58,8 @@ export const ENDPOINTS = {
   CUSTOMERS: `${API_URL}/customers`,
   CUSTOMER_BY_ID: (id) => `${API_URL}/customers/${id}`,
   CUSTOMER_SUMMARY: (id) => `${API_URL}/customers/${id}/summary`,
+  CUSTOMER_ANONYMISE: (id) => `${API_URL}/customers/${id}/anonymise`,
+  CUSTOMER_EXPORT: (id) => `${API_URL}/customers/${id}/export`,
 
   // Invoices
   INVOICES: `${API_URL}/invoices`,
@@ -134,6 +136,10 @@ export const ENDPOINTS = {
 
   //Activity Log
   ACTIVITY_LOGS: `${API_URL}/activity-logs`,
+
+  // Data protection requests
+  DATA_REQUESTS: `${API_URL}/data-requests`,
+  DATA_REQUEST_BY_ID: (id) => `${API_URL}/data-requests/${id}`,
 
   //media
   MEDIA_UPLOAD: `${API_URL}/media/upload`,

@@ -1,4 +1,8 @@
 const { getTenantModels } = require("../models/tenantModels");
+const {
+  sanitizeSettingsForClient,
+  mergeSection,
+} = require("../utils/settingsResponse");
 
 const DEFAULT_DOCUMENT_COLORS = {
   invoicePrimary: "#1E3A8A",
@@ -55,7 +59,11 @@ const getSettings = async (req, res) => {
       settings = await Settings.create({});
     }
 
-    res.json(settings);
+    res.json(
+      sanitizeSettingsForClient(settings, {
+        isAdmin: req.user?.role === "admin",
+      }),
+    );
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -81,19 +89,36 @@ const updateSettings = async (req, res) => {
       settings.address = req.body.address || settings.address;
       settings.contact = req.body.contact || settings.contact;
       settings.logo = req.body.logo || settings.logo;
-      settings.smtp = req.body.smtp || settings.smtp;
+      settings.smtp = mergeSection(req.body.smtp, settings.smtp, "smtp");
       settings.bank = req.body.bank || settings.bank;
       settings.currency = req.body.currency || settings.currency;
       settings.tax = req.body.tax || settings.tax;
       settings.dateTime = req.body.dateTime || settings.dateTime;
       settings.terms = req.body.terms || settings.terms;
+      if (req.body.privacy) {
+        const noticeUrl = String(req.body.privacy.noticeUrl || "").trim();
+        if (noticeUrl && !/^https?:\/\//i.test(noticeUrl)) {
+          return res.status(400).json({
+            message: "Privacy notice link must start with http:// or https://",
+          });
+        }
+        settings.privacy = {
+          noticeUrl,
+          noticeText: String(req.body.privacy.noticeText || "").trim(),
+        };
+      }
       if (req.body.documentColors) {
         settings.documentColors = sanitizeDocumentColors(
           req.body.documentColors,
           settings.documentColors,
         );
       }
-      settings.wooCommerce = req.body.wooCommerce || settings.wooCommerce;
+      settings.wooCommerce = mergeSection(
+        req.body.wooCommerce,
+        settings.wooCommerce,
+        "wooCommerce",
+      );
+      settings.medusa = mergeSection(req.body.medusa, settings.medusa, "medusa");
       settings.ird = req.body.ird || settings.ird;
       // support updating modules toggles
       if (req.body.modules) {
@@ -104,11 +129,11 @@ const updateSettings = async (req, res) => {
       }
 
       const updatedSettings = await settings.save();
-      res.json(updatedSettings);
+      res.json(sanitizeSettingsForClient(updatedSettings, { isAdmin: true }));
     } else {
       // Should not happen if getSettings is called first, but handle anyway
       const newSettings = await Settings.create(req.body);
-      res.json(newSettings);
+      res.json(sanitizeSettingsForClient(newSettings, { isAdmin: true }));
     }
   } catch (error) {
     res.status(500).json({ message: error.message });

@@ -23,6 +23,7 @@ import {
   AlertCircle,
   ClipboardList,
   PackageCheck,
+  ShieldCheck,
 } from "lucide-react";
 import { Toaster } from "react-hot-toast";
 import { isAdmin, canViewReports } from "../utils/permissions";
@@ -76,6 +77,7 @@ const Layout = () => {
     ...(isAdmin(user)
       ? [
           { name: "Users", href: "/users", icon: Users },
+          { name: "Data Requests", href: "/data-requests", icon: ShieldCheck },
           { name: "Settings", href: "/settings", icon: Settings },
         ]
       : []),

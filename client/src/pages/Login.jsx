@@ -8,6 +8,10 @@ import { ENDPOINTS } from "../config/api";
 import apiClient from "../api/apiClient";
 import { Lock, Mail } from "lucide-react";
 
+// Link to MerchPilot's privacy notice for staff users (PDPA s.11).
+// Set VITE_PRIVACY_NOTICE_URL at build time to show it.
+const PRIVACY_NOTICE_URL = import.meta.env.VITE_PRIVACY_NOTICE_URL || "";
+
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -101,6 +105,18 @@ const Login = () => {
             {loading ? "Signing In..." : "Sign In"}
           </button>
         </form>
+        {PRIVACY_NOTICE_URL && (
+          <p className="text-center text-xs text-slate-500">
+            <a
+              href={PRIVACY_NOTICE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-slate-300 underline"
+            >
+              Privacy notice
+            </a>
+          </p>
+        )}
       </div>
     </div>
   );

@@ -29,8 +29,19 @@ const tenantSchema = new mongoose.Schema(
       required: false, // Required for setup
     },
     setupPasskey: {
-      type: String,
+      type: String, // sha256 hash of the passkey (older tenants: plain text)
       select: false, // Hide by default
+    },
+    setupPasskeyExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    // Set when a super admin deletes the tenant. After this date the tenant
+    // database and uploads are erased (services/tenantPurgeService.js).
+    scheduledPurgeAt: {
+      type: Date,
+      default: null,
+      index: true,
     },
     isSetupComplete: {
       type: Boolean,

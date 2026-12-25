@@ -1,5 +1,9 @@
 const { getCentralConnection } = require("../services/connectionManager");
 const SystemSettingsSchema = require("../models/central/SystemSettings");
+const {
+  sanitizeSettingsForClient,
+  mergeSection,
+} = require("../utils/settingsResponse");
 
 const getSystemSettingsModel = () => {
   const conn = getCentralConnection();
@@ -22,7 +26,7 @@ const getSystemSettings = async (req, res) => {
       settings = await SystemSettings.create({});
     }
 
-    res.json(settings);
+    res.json(sanitizeSettingsForClient(settings, { isAdmin: true }));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -40,12 +44,13 @@ const updateSystemSettings = async (req, res) => {
       settings = new SystemSettings();
     }
 
-    if (req.body.smtp) settings.smtp = { ...settings.smtp, ...req.body.smtp };
+    if (req.body.smtp)
+      settings.smtp = mergeSection(req.body.smtp, settings.smtp, "smtp");
     if (req.body.general)
       settings.general = { ...settings.general, ...req.body.general };
 
     const updatedSettings = await settings.save();
-    res.json(updatedSettings);
+    res.json(sanitizeSettingsForClient(updatedSettings, { isAdmin: true }));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

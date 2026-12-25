@@ -1,6 +1,7 @@
 const ActivityLogSchema = require("./ActivityLog");
 const CounterSchema = require("./Counter");
 const CustomerSchema = require("./Customer");
+const DataRequestSchema = require("./DataRequest");
 const EmailJobSchema = require("./EmailJob");
 const ExpenseSchema = require("./Expense");
 const InvoiceSchema = require("./Invoice");
@@ -18,9 +19,13 @@ const GoodsReceivedNoteSchema = require("./GoodsReceivedNote");
 const SupplierPaymentSchema = require("./SupplierPayment");
 const auditPlugin = require("./plugins/auditPlugin");
 
-// Apply audit plugin to all schemas except ActivityLog
+// Records about people: audit which fields changed, not their values
+[CustomerSchema, UserSchema, VendorSchema, DataRequestSchema].forEach((schema) => {
+  schema.plugin(auditPlugin, { fieldsOnly: true });
+});
+
+// Apply audit plugin to all other schemas except ActivityLog
 [
-  CustomerSchema,
   EmailJobSchema,
   ExpenseSchema,
   InvoiceSchema,
@@ -31,8 +36,6 @@ const auditPlugin = require("./plugins/auditPlugin");
   ProductSchema,
   QuotationSchema,
   SettingsSchema,
-  UserSchema,
-  VendorSchema,
   PurchaseOrderSchema,
   GoodsReceivedNoteSchema,
   SupplierPaymentSchema,
@@ -52,6 +55,9 @@ const getTenantModels = (connection) => {
     Customer:
       connection.models.Customer ||
       connection.model("Customer", CustomerSchema),
+    DataRequest:
+      connection.models.DataRequest ||
+      connection.model("DataRequest", DataRequestSchema),
     EmailJob:
       connection.models.EmailJob ||
       connection.model("EmailJob", EmailJobSchema),

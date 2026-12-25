@@ -1,6 +1,40 @@
 const { getContext } = require("../../utils/requestContext");
+const { redact, isSensitivePath, REDACTED } = require("../../utils/redact");
 
-const auditPlugin = (schema) => {
+// Strip secrets (password hashes, SMTP passwords, API keys, bank numbers)
+// from an audit `changes` map before it is stored.
+const HIDDEN = "[personal data hidden]";
+
+const sanitizeChanges = (changes, fieldsOnly = false) => {
+  const out = {};
+  for (const [path, entry] of Object.entries(changes || {})) {
+    if (path.startsWith("_") && typeof entry === "string") {
+      out[path] = entry; // internal notes such as _note
+      continue;
+    }
+    if (isSensitivePath(path) || (fieldsOnly && !path.startsWith("_"))) {
+      const mask = isSensitivePath(path) ? REDACTED : HIDDEN;
+      out[path] = {};
+      if (entry && "old" in entry) out[path].old = mask;
+      if (entry && "new" in entry) out[path].new = mask;
+      continue;
+    }
+    if (entry && typeof entry === "object" && ("old" in entry || "new" in entry)) {
+      out[path] = {};
+      if ("old" in entry) out[path].old = redact(entry.old);
+      if ("new" in entry) out[path].new = redact(entry.new);
+    } else {
+      out[path] = redact(entry);
+    }
+  }
+  return out;
+};
+
+// options.fieldsOnly: record which fields changed but not their values.
+// Used for records about people (customers, users, vendors) so the audit
+// trail does not keep extra copies of their personal data (PDPA s.7, s.9).
+const auditPlugin = (schema, options = {}) => {
+  const fieldsOnly = Boolean(options.fieldsOnly);
   // Helper to get ActivityLog model from connection
   const getActivityLogModel = (doc) => {
     const conn = doc.constructor.db || doc.db;
@@ -84,7 +118,7 @@ const auditPlugin = (schema) => {
             action,
             collectionName: doc.constructor.modelName,
             documentId: doc._id,
-            changes,
+            changes: sanitizeChanges(changes, fieldsOnly),
             ip,
             userAgent,
             method,
@@ -155,7 +189,7 @@ const auditPlugin = (schema) => {
         action: "update",
         collectionName: doc.constructor.modelName,
         documentId: doc._id,
-        changes,
+        changes: sanitizeChanges(changes, fieldsOnly),
         ip,
         userAgent,
         method,
